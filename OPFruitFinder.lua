@@ -115,7 +115,7 @@ local function showPage(name)
     end
 end
 for i,name in ipairs({"FINDER","STORAGE","FILTERS","LIVE FEED"}) do
-    local b = button(nav, name, UDim2.new((i-1)/3,4,0,4), UDim2.new(1/3,-8,1,-8), C.card)
+    local b = button(nav, name, UDim2.new((i-1)/4,3,0,4), UDim2.new(1/4,-6,1,-8), C.card)
     b.TextSize = 9
     navButtons[name]=b
     b.MouseButton1Click:Connect(function() showPage(name) end)
