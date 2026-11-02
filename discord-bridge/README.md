@@ -26,7 +26,7 @@ The bot must be invited to the source Discord server by someone with permission 
 4. Copy the numeric channel ID (enable Developer Mode in Discord, then Copy Channel ID).
 5. Copy the trusted notifier bot/webhook author ID from that channel and add it to ALLOWED_AUTHOR_IDS. This allowlist is required; messages from other authors are ignored.
 6. Copy .env.example to .env, then fill in the bot token, channel ID, trusted author ID, and a long random FEED_READ_TOKEN.
-6. Install and run:
+7. Install and run:
 
     python -m venv .venv
     # Windows: .venv\Scripts\activate
