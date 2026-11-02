@@ -28,7 +28,9 @@ JOB_ID_RE = re.compile(
 )
 
 latest_alert: Optional[dict] = None
-bot = discord.Client(intents=discord.Intents.default())
+intents = discord.Intents.default()
+intents.message_content = True
+bot = discord.Client(intents=intents)
 
 
 def validate_alert(payload):
@@ -70,7 +72,7 @@ async def on_message(message):
     global latest_alert
     if message.author.bot:
         return
-    if SOURCE_CHANNEL_IDS and message.channel.id not in SOURCE_CHANNEL_IDS:
+    if not SOURCE_CHANNEL_IDS or message.channel.id not in SOURCE_CHANNEL_IDS:
         return
     payload = extract_json(message.content)
     if not payload and message.embeds:
