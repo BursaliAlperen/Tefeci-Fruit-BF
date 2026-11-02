@@ -7,7 +7,7 @@ A mobile-first LuaU companion with a separate, self-hosted Discord bot bridge fo
 ### What is included
 
 - Modern mobile-first UI branded TEFECİ FRUİT | BF V1 with Finder, Storage, Filters, Live Feed and Looks tabs.
-- Animated bottom-right fruit-spawn toast using image asset 6368131849.
+- Animated bottom-right fruit-spawn toast using image asset 6368131849; appears only for alerts that pass the enabled rarity filters.
 - Selectable background themes: Pink (1367762188), Halloween (84734368934173), and Snow (7225303800).
 - Manual alert parsing and independent Legendary / Mythical filters.
 - First Sea-only matching.
