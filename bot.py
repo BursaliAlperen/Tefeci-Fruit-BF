@@ -70,8 +70,7 @@ async def on_ready():
 @bot.event
 async def on_message(message):
     global latest_alert
-    if message.author.bot:
-        return
+    # Source notifier bots are valid publishers; the channel allowlist is the trust boundary.
     if not SOURCE_CHANNEL_IDS or message.channel.id not in SOURCE_CHANNEL_IDS:
         return
     payload = extract_json(message.content)
