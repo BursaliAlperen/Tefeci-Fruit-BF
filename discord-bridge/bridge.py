@@ -263,7 +263,7 @@ class FruitBridge(discord.Client):
             return
         if message.guild is None or message.channel.id not in self.watched_channels:
             return
-        if self.allowed_authors and message.author.id not in self.allowed_authors:
+        if message.author.id not in self.allowed_authors:
             return
 
         item, reason = make_alert(message)
@@ -289,6 +289,8 @@ async def main() -> None:
         raise RuntimeError("Set DISCORD_BOT_TOKEN in your environment")
     if not channels:
         raise RuntimeError("Set WATCH_CHANNEL_IDS to at least one permitted channel ID")
+    if not authors:
+        raise RuntimeError("Set ALLOWED_AUTHOR_IDS to at least one trusted notifier bot or webhook ID")
     if len(read_token) < 24:
         raise RuntimeError("FEED_READ_TOKEN must be at least 24 characters")
 
