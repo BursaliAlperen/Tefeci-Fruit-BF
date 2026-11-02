@@ -16,7 +16,7 @@ This is a custom Discord bot plus a read-only HTTP feed for physical fruit-spawn
 
 Research found public pages claiming to list physical fruit spawns, but no verified public Discord bot/API that consistently provides full Roblox JobIds. This bridge does not manufacture spawn events. It can only relay messages from a source channel the bot can legitimately access.
 
-The bot must be invited to the source Discord server by someone with permission to add bots, and the channel must be included in WATCH_CHANNEL_IDS. It cannot read messages from a server where it has not been invited. Do not use a Discord user token or self-bot.
+The bot must be invited to the source Discord server by someone with permission to add bots, the channel must be included in WATCH_CHANNEL_IDS, and the source notifier's author ID must be included in ALLOWED_AUTHOR_IDS. It cannot read messages from a server where it has not been invited. Do not use a Discord user token or self-bot.
 
 ## Setup
 
@@ -24,7 +24,8 @@ The bot must be invited to the source Discord server by someone with permission 
 2. Enable Message Content Intent under the bot's Privileged Gateway Intents.
 3. Invite the bot to a Discord server/channel that you own or are authorized to monitor. Grant View Channel and Read Message History permissions.
 4. Copy the numeric channel ID (enable Developer Mode in Discord, then Copy Channel ID).
-5. Copy .env.example to .env, then fill in the bot token, channel ID, and a long random FEED_READ_TOKEN.
+5. Copy the trusted notifier bot/webhook author ID from that channel and add it to ALLOWED_AUTHOR_IDS. This allowlist is required; messages from other authors are ignored.
+6. Copy .env.example to .env, then fill in the bot token, channel ID, trusted author ID, and a long random FEED_READ_TOKEN.
 6. Install and run:
 
     python -m venv .venv
@@ -61,5 +62,5 @@ Labels may use Fruit Name, Devil Fruit, Tier, Island, Server ID, Instance ID, or
 - Never put the Discord bot token in the Lua script or browser.
 - Keep FEED_READ_TOKEN private. Anyone with it can read your feed.
 - Use a private deployment and HTTPS.
-- The bridge trusts only configured Discord channels/authors, but cannot independently see the fruit in-game. A notification can become stale if someone collects the fruit after the alert.
+- The bridge trusts only configured Discord channels and explicitly allowlisted notifier author IDs, but cannot independently see the fruit in-game. A notification can become stale if someone collects the fruit after the alert.
 - This project does not bypass Discord permissions or read user accounts.
