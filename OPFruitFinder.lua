@@ -1,4 +1,5 @@
--- OP FRUIT FINDER | AAA Delta Companion
+-- TEFECİ FRUİT | BF V1
+-- Modern mobile companion UI with spawn-feed toast and selectable backgrounds.
 -- Alert parsing, rarity filters, manual join-link helper and session watchlist.
 -- Does NOT inspect hidden game state, auto-teleport, execute remote code,
 -- or modify the Roblox inventory. Storage entries are manually confirmed.
@@ -12,6 +13,8 @@ local playerGui = player:WaitForChild("PlayerGui")
 
 local old = playerGui:FindFirstChild("OPFruitFinder")
 if old then old:Destroy() end
+local oldV1 = playerGui:FindFirstChild("TefeciFruitBFV1")
+if oldV1 then oldV1:Destroy() end
 
 local C = {
     bg = Color3.fromRGB(10, 11, 17), panel = Color3.fromRGB(17, 19, 29),
@@ -64,23 +67,36 @@ local function icon(parent, glyph, pos, tint)
     return holder
 end
 
-local gui = make("ScreenGui", {Name="OPFruitFinder", ResetOnSpawn=false, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, playerGui)
+local gui = make("ScreenGui", {Name="TefeciFruitBFV1", ResetOnSpawn=false, ZIndexBehavior=Enum.ZIndexBehavior.Sibling, DisplayOrder=40}, playerGui)
 local shade = make("Frame", {Size=UDim2.fromScale(1,1), BackgroundColor3=Color3.new(0,0,0), BackgroundTransparency=1, Visible=false}, gui)
 local panel = make("Frame", {
     AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.53),
-    Size=UDim2.fromOffset(370,510), BackgroundColor3=C.bg, BackgroundTransparency=1,
+    Size=UDim2.fromOffset(382,530), BackgroundColor3=C.bg, BackgroundTransparency=.08,
     BorderSizePixel=0, ClipsDescendants=true
 }, gui)
-corner(panel, 18)
-local edge = stroke(panel, C.purple, 1.4, .12)
+corner(panel, 20)
+local edge = stroke(panel, C.pink, 1.6, .08)
 local scale = make("UIScale", {Scale=.92}, panel)
+local wallpaper = make("ImageLabel", {
+    Name="SelectedBackground", Position=UDim2.fromScale(0,0), Size=UDim2.fromScale(1,1),
+    BackgroundColor3=C.bg, BackgroundTransparency=0, BorderSizePixel=0,
+    Image="rbxassetid://1367762188", ImageTransparency=.25,
+    ScaleType=Enum.ScaleType.Crop, ZIndex=0
+}, panel)
+corner(wallpaper,20)
+local wallpaperTint = make("Frame", {
+    Name="WallpaperTint", Size=UDim2.fromScale(1,1), BackgroundColor3=C.bg,
+    BackgroundTransparency=.28, BorderSizePixel=0, ZIndex=0
+}, panel)
+corner(wallpaperTint,20)
 
-local top = make("Frame", {Size=UDim2.new(1,0,0,72), BackgroundColor3=C.panel, BorderSizePixel=0}, panel)
-icon(top, "✦", UDim2.fromOffset(16,17), C.pink)
-local title = label(top, "OP FRUIT FINDER", 16, C.white, Enum.Font.GothamBlack)
-title.Position, title.Size = UDim2.fromOffset(56,12), UDim2.fromOffset(245,24)
-local sub = label(top, "FIRST SEA  /  LIVE ALERT COMPANION", 8, C.muted, Enum.Font.GothamBold)
-sub.Position, sub.Size = UDim2.fromOffset(57,37), UDim2.fromOffset(250,16)
+local top = make("Frame", {Size=UDim2.new(1,0,0,76), BackgroundColor3=C.panel, BackgroundTransparency=.06, BorderSizePixel=0}, panel)
+top.ZIndex=2
+icon(top, "✦", UDim2.fromOffset(15,19), C.pink).ZIndex=3
+local title = label(top, "TEFECİ FRUİT | BF V1", 13, C.white, Enum.Font.GothamBlack)
+title.Position, title.Size, title.ZIndex = UDim2.fromOffset(55,12), UDim2.fromOffset(270,25), 3
+local sub = label(top, "FIRST SEA  /  LIVE SPAWN RADAR", 8, C.muted, Enum.Font.GothamBold)
+sub.Position, sub.Size, sub.ZIndex = UDim2.fromOffset(56,40), UDim2.fromOffset(260,16), 3
 local close = button(top, "×", UDim2.new(1,-45,0,17), UDim2.fromOffset(29,29), C.card2)
 close.TextSize = 20
 close.MouseButton1Click:Connect(function()
@@ -90,11 +106,13 @@ close.MouseButton1Click:Connect(function()
     gui:Destroy()
 end)
 
-local nav = make("Frame", {Position=UDim2.fromOffset(13,82), Size=UDim2.new(1,-26,0,38), BackgroundColor3=C.panel, BorderSizePixel=0}, panel)
+local nav = make("Frame", {Position=UDim2.fromOffset(13,86), Size=UDim2.new(1,-26,0,40), BackgroundColor3=C.panel, BackgroundTransparency=.04, BorderSizePixel=0}, panel)
+nav.ZIndex=3
 corner(nav, 11)
 local pages = {}
 local currentPage = "FINDER"
-local content = make("Frame", {Position=UDim2.fromOffset(13,130), Size=UDim2.new(1,-26,1,-143), BackgroundTransparency=1}, panel)
+local content = make("Frame", {Position=UDim2.fromOffset(13,136), Size=UDim2.new(1,-26,1,-149), BackgroundTransparency=1}, panel)
+content.ZIndex=3
 local function newPage(name)
     local p = make("ScrollingFrame", {Name=name, Size=UDim2.fromScale(1,1), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=2, ScrollBarImageColor3=C.purple, CanvasSize=UDim2.new(0,0,0,0), Visible=false}, content)
     make("UIListLayout", {Padding=UDim.new(0,10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
@@ -106,6 +124,7 @@ local finder = newPage("FINDER")
 local storage = newPage("STORAGE")
 local settings = newPage("FILTERS")
 local liveFeed = newPage("LIVE FEED")
+local appearance = newPage("APPEARANCE")
 local navButtons = {}
 local function showPage(name)
     currentPage = name
@@ -114,9 +133,9 @@ local function showPage(name)
         tween(b,.16,{BackgroundColor3=n==name and C.purple or C.card})
     end
 end
-for i,name in ipairs({"FINDER","STORAGE","FILTERS","LIVE FEED"}) do
-    local b = button(nav, name, UDim2.new((i-1)/4,3,0,4), UDim2.new(1/4,-6,1,-8), C.card)
-    b.TextSize = 9
+for i,name in ipairs({"FINDER","STORAGE","FILTERS","LIVE FEED","LOOKS"}) do
+    local b = button(nav, name, UDim2.new((i-1)/5,2,0,4), UDim2.new(1/5,-4,1,-8), C.card)
+    b.TextSize = 8
     navButtons[name]=b
     b.MouseButton1Click:Connect(function() showPage(name) end)
 end
@@ -226,6 +245,66 @@ local function updateFeedStatus(message,color)
     feedStatus.Text=message
     feedStatus.TextColor3=color or C.muted
 end
+
+-- Animated bottom-right toast for newly received fruit-spawn alerts.
+local activeToast=nil
+local toastSequence=0
+local function showFruitToast(alert)
+    toastSequence=toastSequence+1
+    local sequence=toastSequence
+    if activeToast then activeToast:Destroy() activeToast=nil end
+
+    local toast=make("Frame",{
+        Name="FruitSpawnToast", AnchorPoint=Vector2.new(1,1),
+        Position=UDim2.new(1,330,1,-16), Size=UDim2.fromOffset(316,96),
+        BackgroundColor3=C.panel, BackgroundTransparency=.04,
+        BorderSizePixel=0, ZIndex=20
+    },gui)
+    activeToast=toast
+    corner(toast,15)
+    stroke(toast,C.pink,1.4,.08)
+
+    local accent=make("Frame",{
+        Position=UDim2.fromOffset(0,12), Size=UDim2.fromOffset(3,72),
+        BackgroundColor3=C.pink, BorderSizePixel=0, ZIndex=21
+    },toast)
+    corner(accent,3)
+
+    local kicker=label(toast,"NEW FRUIT SPAWN",8,C.pink,Enum.Font.GothamBlack)
+    kicker.Position=UDim2.fromOffset(13,10)
+    kicker.Size=UDim2.fromOffset(190,15)
+    kicker.ZIndex=22
+
+    local fruitName=label(toast,tostring(alert.fruit or "Unknown Fruit"),14,C.white,Enum.Font.GothamBlack)
+    fruitName.Position=UDim2.fromOffset(13,29)
+    fruitName.Size=UDim2.fromOffset(202,22)
+    fruitName.ZIndex=22
+
+    local details=label(toast,tostring(alert.rarity or "Unknown").."  •  "..tostring(alert.location or "Unknown island"),8,C.muted)
+    details.Position=UDim2.fromOffset(13,55)
+    details.Size=UDim2.fromOffset(205,17)
+    details.TextTruncate=Enum.TextTruncate.AtEnd
+    details.ZIndex=22
+
+    local picture=make("ImageLabel",{
+        Name="FruitNotificationImage", AnchorPoint=Vector2.new(1,.5),
+        Position=UDim2.new(1,-10,.5,0), Size=UDim2.fromOffset(76,76),
+        BackgroundColor3=C.card, BorderSizePixel=0,
+        Image="rbxassetid://6368131849", ScaleType=Enum.ScaleType.Crop, ZIndex=22
+    },toast)
+    corner(picture,11)
+    stroke(picture,C.pink,1,.25)
+
+    tween(toast,.38,{Position=UDim2.new(1,-14,1,-18)},Enum.EasingStyle.Back)
+    task.delay(5.5,function()
+        if sequence==toastSequence and toast.Parent then
+            tween(toast,.28,{Position=UDim2.new(1,330,1,-18)},Enum.EasingStyle.Quint)
+            task.wait(.3)
+            if sequence==toastSequence and toast.Parent then toast:Destroy() end
+            if activeToast==toast then activeToast=nil end
+        end
+    end)
+end
 connectFeed.MouseButton1Click:Connect(function()
     local candidate=feedUrlBox.Text:gsub("^%s+",""):gsub("%s+$","")
     if not candidate:match("^https://") or not candidate:find("/api/latest",1,true) then
@@ -262,6 +341,7 @@ task.spawn(function()
                             serverBox.Text=alert.job_id
                             scanAlert()
                             updateFeedStatus("LIVE MATCH  •  "..alert.fruit.." / "..alert.rarity.." / "..tostring(alert.location or "Unknown island"),C.green)
+                            showFruitToast(alert)
                         else
                             updateFeedStatus("ALERT REJECTED  •  Sea, rarity, age or full JobId did not pass validation.",C.red)
                         end
@@ -353,6 +433,54 @@ local function filterRow(name,desc,initial,tint,callback)
 end
 filterRow("LEGENDARY","High-tier fruit alerts",true,C.gold,function(v) _G.OPFF_Legendary=v end)
 filterRow("MYTHICAL","Ultra-rare fruit alerts",true,C.pink,function(v) _G.OPFF_Mythical=v end)
+-- LOOKS PAGE: selectable background artwork from the supplied asset IDs.
+section(appearance,"BACKGROUND COLLECTION","Choose the wallpaper shown behind the interface.")
+local currentThemeLabel=label(appearance,"ACTIVE THEME  •  PINK",9,C.pink,Enum.Font.GothamBold)
+currentThemeLabel.Size=UDim2.new(1,-2,0,22)
+local themes={
+    {name="PINK",id="1367762188",tint=C.pink},
+    {name="HALLOWEEN",id="84734368934173",tint=C.gold},
+    {name="SNOW",id="7225303800",tint=C.blue}
+}
+local function applyTheme(theme)
+    wallpaper.Image="rbxassetid://"..theme.id
+    currentThemeLabel.Text="ACTIVE THEME  •  "..theme.name
+    currentThemeLabel.TextColor3=theme.tint
+    tween(edge,.2,{Color=theme.tint})
+end
+for _,theme in ipairs(themes) do
+    local row=make("Frame",{
+        Size=UDim2.new(1,-2,0,66),BackgroundColor3=C.card,
+        BackgroundTransparency=.08,BorderSizePixel=0
+    },appearance)
+    corner(row,12)
+    stroke(row,theme.tint,.9,.65)
+    local preview=make("ImageLabel",{
+        Position=UDim2.fromOffset(8,7),Size=UDim2.fromOffset(52,52),
+        BackgroundColor3=C.panel,BorderSizePixel=0,
+        Image="rbxassetid://"..theme.id,ScaleType=Enum.ScaleType.Crop
+    },row)
+    corner(preview,9)
+    local name=label(row,theme.name,11,C.white,Enum.Font.GothamBlack)
+    name.Position=UDim2.fromOffset(70,8)
+    name.Size=UDim2.fromOffset(130,20)
+    local asset=label(row,"ASSET  "..theme.id,8,C.muted)
+    asset.Position=UDim2.fromOffset(70,31)
+    asset.Size=UDim2.fromOffset(130,16)
+    local choose=button(row,"APPLY",UDim2.new(1,-76,.5,-15),UDim2.fromOffset(66,30),theme.tint)
+    choose.MouseButton1Click:Connect(function()
+        applyTheme(theme)
+    end)
+end
+local themeHint=make("Frame",{Size=UDim2.new(1,-2,0,54),BackgroundColor3=C.panel,BorderSizePixel=0},appearance)
+corner(themeHint,10)
+local themeHintText=label(themeHint,"Backgrounds are loaded from the Roblox asset IDs you supplied. If an asset is private, moderated, or not an image, Roblox may show a blank preview.",8,C.muted)
+themeHintText.Position=UDim2.fromOffset(11,7)
+themeHintText.Size=UDim2.new(1,-22,1,-14)
+themeHintText.TextWrapped=true
+themeHintText.TextYAlignment=Enum.TextYAlignment.Top
+applyTheme(themes[1])
+
 local note=make("Frame",{Size=UDim2.new(1,-2,0,75),BackgroundColor3=C.panel,BorderSizePixel=0},settings)
 corner(note,10)
 local noteText=label(note,"STORAGE NOTE\nThis tool cannot access or change your Blox Fruits inventory. Use the tracker to record a storage action you completed yourself.",9,C.muted)
