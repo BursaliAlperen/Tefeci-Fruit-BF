@@ -11,6 +11,9 @@ from typing import Any
 
 import discord
 from aiohttp import web
+from dotenv import load_dotenv
+
+load_dotenv()
 
 PLACE_ID = 2753915549
 FRUIT_TTL_SECONDS = 20 * 60
