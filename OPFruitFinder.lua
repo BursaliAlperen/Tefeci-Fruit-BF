@@ -81,22 +81,21 @@ local wallpaper = make("ImageLabel", {
     Name="SelectedBackground", Position=UDim2.fromScale(0,0), Size=UDim2.fromScale(1,1),
     BackgroundColor3=C.bg, BackgroundTransparency=0, BorderSizePixel=0,
     Image="rbxassetid://1367762188", ImageTransparency=.25,
-    ScaleType=Enum.ScaleType.Crop, ZIndex=0
+    ScaleType=Enum.ScaleType.Crop, ZIndex=1
 }, panel)
 corner(wallpaper,20)
 local wallpaperTint = make("Frame", {
     Name="WallpaperTint", Size=UDim2.fromScale(1,1), BackgroundColor3=C.bg,
-    BackgroundTransparency=.28, BorderSizePixel=0, ZIndex=0
+    BackgroundTransparency=.28, BorderSizePixel=0, ZIndex=1
 }, panel)
 corner(wallpaperTint,20)
 
 local top = make("Frame", {Size=UDim2.new(1,0,0,76), BackgroundColor3=C.panel, BackgroundTransparency=.06, BorderSizePixel=0}, panel)
-top.ZIndex=2
 icon(top, "✦", UDim2.fromOffset(15,19), C.pink).ZIndex=3
 local title = label(top, "TEFECİ FRUİT | BF V1", 13, C.white, Enum.Font.GothamBlack)
-title.Position, title.Size, title.ZIndex = UDim2.fromOffset(55,12), UDim2.fromOffset(270,25), 3
+title.Position, title.Size = UDim2.fromOffset(55,12), UDim2.fromOffset(270,25)
 local sub = label(top, "FIRST SEA  /  LIVE SPAWN RADAR", 8, C.muted, Enum.Font.GothamBold)
-sub.Position, sub.Size, sub.ZIndex = UDim2.fromOffset(56,40), UDim2.fromOffset(260,16), 3
+sub.Position, sub.Size = UDim2.fromOffset(56,40), UDim2.fromOffset(260,16)
 local close = button(top, "×", UDim2.new(1,-45,0,17), UDim2.fromOffset(29,29), C.card2)
 close.TextSize = 20
 close.MouseButton1Click:Connect(function()
@@ -107,12 +106,10 @@ close.MouseButton1Click:Connect(function()
 end)
 
 local nav = make("Frame", {Position=UDim2.fromOffset(13,86), Size=UDim2.new(1,-26,0,40), BackgroundColor3=C.panel, BackgroundTransparency=.04, BorderSizePixel=0}, panel)
-nav.ZIndex=3
 corner(nav, 11)
 local pages = {}
 local currentPage = "FINDER"
 local content = make("Frame", {Position=UDim2.fromOffset(13,136), Size=UDim2.new(1,-26,1,-149), BackgroundTransparency=1}, panel)
-content.ZIndex=3
 local function newPage(name)
     local p = make("ScrollingFrame", {Name=name, Size=UDim2.fromScale(1,1), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=2, ScrollBarImageColor3=C.purple, CanvasSize=UDim2.new(0,0,0,0), Visible=false}, content)
     make("UIListLayout", {Padding=UDim.new(0,10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
@@ -258,7 +255,7 @@ local function showFruitToast(alert)
         Name="FruitSpawnToast", AnchorPoint=Vector2.new(1,1),
         Position=UDim2.new(1,330,1,-16), Size=UDim2.fromOffset(316,96),
         BackgroundColor3=C.panel, BackgroundTransparency=.04,
-        BorderSizePixel=0, ZIndex=20
+        BorderSizePixel=0, ZIndex=5
     },gui)
     activeToast=toast
     corner(toast,15)
@@ -266,31 +263,31 @@ local function showFruitToast(alert)
 
     local accent=make("Frame",{
         Position=UDim2.fromOffset(0,12), Size=UDim2.fromOffset(3,72),
-        BackgroundColor3=C.pink, BorderSizePixel=0, ZIndex=21
+        BackgroundColor3=C.pink, BorderSizePixel=0, ZIndex=6
     },toast)
     corner(accent,3)
 
     local kicker=label(toast,"NEW FRUIT SPAWN",8,C.pink,Enum.Font.GothamBlack)
     kicker.Position=UDim2.fromOffset(13,10)
     kicker.Size=UDim2.fromOffset(190,15)
-    kicker.ZIndex=22
+    kicker.ZIndex=6
 
     local fruitName=label(toast,tostring(alert.fruit or "Unknown Fruit"),14,C.white,Enum.Font.GothamBlack)
     fruitName.Position=UDim2.fromOffset(13,29)
     fruitName.Size=UDim2.fromOffset(202,22)
-    fruitName.ZIndex=22
+    fruitName.ZIndex=6
 
     local details=label(toast,tostring(alert.rarity or "Unknown").."  •  "..tostring(alert.location or "Unknown island"),8,C.muted)
     details.Position=UDim2.fromOffset(13,55)
     details.Size=UDim2.fromOffset(205,17)
     details.TextTruncate=Enum.TextTruncate.AtEnd
-    details.ZIndex=22
+    details.ZIndex=6
 
     local picture=make("ImageLabel",{
         Name="FruitNotificationImage", AnchorPoint=Vector2.new(1,.5),
         Position=UDim2.new(1,-10,.5,0), Size=UDim2.fromOffset(76,76),
         BackgroundColor3=C.card, BorderSizePixel=0,
-        Image="rbxassetid://6368131849", ScaleType=Enum.ScaleType.Crop, ZIndex=22
+        Image="rbxassetid://6368131849", ScaleType=Enum.ScaleType.Crop, ZIndex=6
     },toast)
     corner(picture,11)
     stroke(picture,C.pink,1,.25)
@@ -340,8 +337,12 @@ task.spawn(function()
                             alertBox.Text="Fruit="..alert.fruit.." | Rarity="..alert.rarity.." | Sea=First Sea"
                             serverBox.Text=alert.job_id
                             scanAlert()
-                            updateFeedStatus("LIVE MATCH  •  "..alert.fruit.." / "..alert.rarity.." / "..tostring(alert.location or "Unknown island"),C.green)
-                            showFruitToast(alert)
+                            if joinUrl then
+                                updateFeedStatus("LIVE MATCH  •  "..alert.fruit.." / "..alert.rarity.." / "..tostring(alert.location or "Unknown island"),C.green)
+                                showFruitToast(alert)
+                            else
+                                updateFeedStatus("ALERT FILTERED  •  Check your rarity toggles or alert format.",C.gold)
+                            end
                         else
                             updateFeedStatus("ALERT REJECTED  •  Sea, rarity, age or full JobId did not pass validation.",C.red)
                         end
