@@ -5,6 +5,7 @@
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
 local player = Players.LocalPlayer
 if not player then return end
 local playerGui = player:WaitForChild("PlayerGui")
@@ -104,6 +105,7 @@ end
 local finder = newPage("FINDER")
 local storage = newPage("STORAGE")
 local settings = newPage("FILTERS")
+local liveFeed = newPage("LIVE FEED")
 local navButtons = {}
 local function showPage(name)
     currentPage = name
@@ -112,7 +114,7 @@ local function showPage(name)
         tween(b,.16,{BackgroundColor3=n==name and C.purple or C.card})
     end
 end
-for i,name in ipairs({"FINDER","STORAGE","FILTERS"}) do
+for i,name in ipairs({"FINDER","STORAGE","FILTERS","LIVE FEED"}) do
     local b = button(nav, name, UDim2.new((i-1)/3,4,0,4), UDim2.new(1/3,-8,1,-8), C.card)
     b.TextSize = 9
     navButtons[name]=b
@@ -161,6 +163,9 @@ local function field(text,key)
     local value=text:match(pattern.."%s*[:=]%s*([^|,\n]+)")
     return value and value:gsub("^%s+",""):gsub("%s+$","") or nil
 end
+local function validJobId(value)
+    return type(value)=="string" and #value==36 and value:match("^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$") ~= nil
+end
 local function setResult(ok,heading,message,color)
     resultTitle.Text=heading
     resultText.Text=message
@@ -168,7 +173,7 @@ local function setResult(ok,heading,message,color)
     resultText.TextColor3=C.muted
     tween(resultCard,.18,{BackgroundColor3=ok and Color3.fromRGB(22,35,34) or C.panel})
 end
-validate.MouseButton1Click:Connect(function()
+local function scanAlert()
     local raw=alertBox.Text
     local fruit=field(raw,"Fruit")
     local rarity=field(raw,"Rarity")
@@ -176,7 +181,7 @@ validate.MouseButton1Click:Connect(function()
     local id=serverBox.Text:gsub("^%s+",""):gsub("%s+$","")
     if id=="" then id=field(raw,"ServerId") or field(raw,"Server ID") or "" end
     if not fruit or not rarity or not sea or id=="" then
-        joinUrl=nil; setResult(false,"INCOMPLETE ALERT","Required: Fruit, Rarity, Sea and ServerId.",C.gold); return
+        joinUrl=nil; setResult(false,"INCOMPLETE ALERT","Required: Fruit, Rarity, Sea and full JobId.",C.gold); return
     end
     local rank=rarity:lower()
     if (rank=="legendary" and not _G.OPFF_Legendary) or (rank=="mythical" and not _G.OPFF_Mythical) then
@@ -188,19 +193,91 @@ validate.MouseButton1Click:Connect(function()
     if sea:lower()~="first" and sea:lower()~="first sea" then
         joinUrl=nil; setResult(false,"WRONG SEA","This companion is configured for First Sea only.",C.red); return
     end
-    if not id:match("^[%w%-]+$") then
-        joinUrl=nil; setResult(false,"INVALID SERVER ID","Server ID contains unsupported characters.",C.red); return
+    if not validJobId(id) then
+        joinUrl=nil; setResult(false,"INVALID JOBID","A full 36-character Roblox JobId is required. Short display IDs are rejected.",C.red); return
     end
     joinUrl="https://www.roblox.com/games/start?placeId=2753915549&gameInstanceId="..id
     lastMatch={fruit=fruit,rarity=rarity,sea="First Sea",id=id,stored=false}
     setResult(true,"MATCH FOUND  •  "..rank:upper(),fruit.." / "..rarity.." / First Sea. Server link is ready for manual opening.",C.green)
-end)
+end
+validate.MouseButton1Click:Connect(scanAlert)
 copy.MouseButton1Click:Connect(function()
     if not joinUrl then setResult(false,"NO VALID LINK","Scan a matching alert first.",C.gold); return end
     if typeof(setclipboard)=="function" then
         setclipboard(joinUrl); setResult(true,"LINK COPIED","Open the Roblox server link manually.",C.green)
     else
         setResult(false,"CLIPBOARD UNAVAILABLE","Your executor does not expose setclipboard.",C.gold)
+    end
+end)
+
+-- LIVE FEED PAGE: connects only to the user's own read-only Discord bridge.
+section(liveFeed,"Discord spawn feed","Private relay • First Sea • Legendary / Mythical • Full JobId")
+local feedUrlBox=textBox(liveFeed,"https://YOUR-HOST/api/latest?token=YOUR_SECRET",46)
+local feedStatus=label(liveFeed,"DISCONNECTED  •  Add your private HTTPS feed URL.",9,C.muted)
+feedStatus.Size=UDim2.new(1,-2,0,34)
+feedStatus.TextWrapped=true
+feedStatus.TextYAlignment=Enum.TextYAlignment.Top
+local connectFeed=action(liveFeed,"CONNECT LIVE FEED",C.purple)
+local disconnectFeed=action(liveFeed,"DISCONNECT FEED",C.card2)
+local feedEnabled=false
+local feedUrl=""
+local lastFeedAlertId=nil
+local function updateFeedStatus(message,color)
+    feedStatus.Text=message
+    feedStatus.TextColor3=color or C.muted
+end
+connectFeed.MouseButton1Click:Connect(function()
+    local candidate=feedUrlBox.Text:gsub("^%s+",""):gsub("%s+$","")
+    if not candidate:match("^https://") or not candidate:find("/api/latest",1,true) then
+        updateFeedStatus("INVALID URL  •  Use your HTTPS /api/latest?token=... endpoint.",C.red)
+        return
+    end
+    feedUrl=candidate
+    feedEnabled=true
+    updateFeedStatus("CONNECTING  •  Checking your private Discord relay...",C.gold)
+end)
+disconnectFeed.MouseButton1Click:Connect(function()
+    feedEnabled=false
+    feedUrl=""
+    updateFeedStatus("DISCONNECTED  •  Feed polling stopped.",C.muted)
+end)
+task.spawn(function()
+    while gui.Parent do
+        if feedEnabled and feedUrl~="" then
+            local requestOk,response=pcall(function() return game:HttpGet(feedUrl) end)
+            if requestOk and type(response)=="string" then
+                local decodeOk,payload=pcall(function() return HttpService:JSONDecode(response) end)
+                if decodeOk and type(payload)=="table" and payload.ok==true then
+                    local alert=payload.alert
+                    if type(alert)=="table" and alert.id and tostring(alert.id)~=lastFeedAlertId then
+                        lastFeedAlertId=tostring(alert.id)
+                        local age=tonumber(alert.age_seconds) or 999999
+                        local valid=alert.sea=="First Sea"
+                            and (alert.rarity=="Legendary" or alert.rarity=="Mythical")
+                            and validJobId(alert.job_id)
+                            and age>=0 and age<=1200
+                            and type(alert.fruit)=="string" and alert.fruit~=""
+                        if valid then
+                            alertBox.Text="Fruit="..alert.fruit.." | Rarity="..alert.rarity.." | Sea=First Sea"
+                            serverBox.Text=alert.job_id
+                            scanAlert()
+                            updateFeedStatus("LIVE MATCH  •  "..alert.fruit.." / "..alert.rarity.." / "..tostring(alert.location or "Unknown island"),C.green)
+                        else
+                            updateFeedStatus("ALERT REJECTED  •  Sea, rarity, age or full JobId did not pass validation.",C.red)
+                        end
+                    elseif alert==nil then
+                        updateFeedStatus("CONNECTED  •  No fresh matching fruit-spawn alert yet.",C.green)
+                    else
+                        updateFeedStatus("CONNECTED  •  Waiting for a new matching spawn alert.",C.green)
+                    end
+                else
+                    updateFeedStatus("FEED ERROR  •  Invalid JSON or unauthorized endpoint.",C.red)
+                end
+            else
+                updateFeedStatus("CONNECTION ERROR  •  Check HTTPS URL, token and host.",C.red)
+            end
+        end
+        task.wait(15)
     end
 end)
 
