@@ -27,6 +27,12 @@ The bridge reads only the Discord channels you configure and have permission to 
 
     loadstring(game:HttpGet("https://raw.githubusercontent.com/BursaliAlperen/Tefeci-Fruit-BF/main/OPFruitFinder.lua"))()
 
+### Research references
+
+- [FruitNotifier.live](https://www.fruitnotifier.live/) — claims to list physical fruit spawns by island and sea. Its current page returned zero live servers during this check, and its advertised Support Discord link resolved to a placeholder invite.
+- [Vercel Fruit Notifier mirror](https://fruit-notifer.vercel.app/) — similar live-spawn listing; not established as an official or independently verified data source.
+- [Celienn/Blox-Fruits-Notifier](https://github.com/Celienn/Blox-Fruits-Notifier) — public Discord bot source, but its README says it notifies when fruits are on sale (stock), not when physical fruits spawn in public servers.
+
 ### Limitations
 
 The companion and bridge do not automatically teleport, tween to a fruit, collect it, or modify the Roblox inventory. The bridge only relays permitted Discord messages; it cannot independently verify that a fruit remains on the ground after a notification. Join links are prepared for manual opening, and Storage entries remain manually confirmed.
