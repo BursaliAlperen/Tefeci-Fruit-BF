@@ -1,159 +1,295 @@
--- OP Fruit Finder | Delta companion
--- Manual alert parser + join-link helper. No game-state inspection,
--- auto-teleport, remote execution, or inventory manipulation.
+-- OP FRUIT FINDER | AAA Delta Companion
+-- Alert parsing, rarity filters, manual join-link helper and session watchlist.
+-- Does NOT inspect hidden game state, auto-teleport, execute remote code,
+-- or modify the Roblox inventory. Storage entries are manually confirmed.
 
 local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
 local player = Players.LocalPlayer
 if not player then return end
-local guiParent = player:WaitForChild("PlayerGui")
+local playerGui = player:WaitForChild("PlayerGui")
 
-local old = guiParent:FindFirstChild("OPFruitFinder")
+local old = playerGui:FindFirstChild("OPFruitFinder")
 if old then old:Destroy() end
 
-local gui = Instance.new("ScreenGui")
-gui.Name = "OPFruitFinder"
-gui.ResetOnSpawn = false
-gui.Parent = guiParent
-
-local panel = Instance.new("Frame")
-panel.Size = UDim2.fromOffset(320, 350)
-panel.Position = UDim2.new(0.5, -160, 0.5, -175)
-panel.BackgroundColor3 = Color3.fromRGB(17, 17, 24)
-panel.BorderSizePixel = 0
-panel.Parent = gui
-Instance.new("UICorner", panel).CornerRadius = UDim.new(0, 12)
-local stroke = Instance.new("UIStroke", panel)
-stroke.Color = Color3.fromRGB(145, 91, 235)
-stroke.Thickness = 1.5
-
-local function make(className, properties, parent)
-    local item = Instance.new(className)
-    for key, value in pairs(properties) do item[key] = value end
-    item.Parent = parent
-    return item
+local C = {
+    bg = Color3.fromRGB(10, 11, 17), panel = Color3.fromRGB(17, 19, 29),
+    card = Color3.fromRGB(25, 28, 41), card2 = Color3.fromRGB(31, 34, 49),
+    purple = Color3.fromRGB(151, 104, 255), pink = Color3.fromRGB(222, 111, 255),
+    white = Color3.fromRGB(244, 242, 255), muted = Color3.fromRGB(148, 149, 170),
+    green = Color3.fromRGB(105, 226, 166), red = Color3.fromRGB(255, 111, 126),
+    gold = Color3.fromRGB(255, 203, 103), blue = Color3.fromRGB(105, 174, 255)
+}
+local function make(class, props, parent)
+    local obj = Instance.new(class)
+    for k,v in pairs(props) do obj[k] = v end
+    obj.Parent = parent
+    return obj
 end
-
-make("TextLabel", {
-    Size = UDim2.new(1, -48, 0, 36), Position = UDim2.fromOffset(14, 8),
-    BackgroundTransparency = 1, Text = "OP FRUIT FINDER",
-    TextColor3 = Color3.fromRGB(242, 235, 255), TextSize = 18,
-    Font = Enum.Font.GothamBold, TextXAlignment = Enum.TextXAlignment.Left
-}, panel)
-
-local close = make("TextButton", {
-    Size = UDim2.fromOffset(28, 28), Position = UDim2.new(1, -36, 0, 8),
-    Text = "X", TextColor3 = Color3.new(1,1,1), TextSize = 14,
-    Font = Enum.Font.GothamBold, BackgroundColor3 = Color3.fromRGB(55, 43, 75),
-    BorderSizePixel = 0
-}, panel)
-Instance.new("UICorner", close).CornerRadius = UDim.new(0, 7)
-close.MouseButton1Click:Connect(function() gui:Destroy() end)
-
-local function caption(text, y)
+local function corner(obj, radius)
+    make("UICorner", {CornerRadius = UDim.new(0, radius or 10)}, obj)
+end
+local function stroke(obj, color, thickness, transparency)
+    return make("UIStroke", {Color = color, Thickness = thickness or 1, Transparency = transparency or 0.2}, obj)
+end
+local function tween(obj, duration, props, style)
+    local t = TweenService:Create(obj, TweenInfo.new(duration, style or Enum.EasingStyle.Quint, Enum.EasingDirection.Out), props)
+    t:Play()
+    return t
+end
+local function label(parent, text, size, color, font)
     return make("TextLabel", {
-        Size = UDim2.new(1, -28, 0, 18), Position = UDim2.fromOffset(14, y),
-        BackgroundTransparency = 1, Text = text, TextColor3 = Color3.fromRGB(174, 168, 190),
-        TextSize = 11, Font = Enum.Font.GothamMedium, TextXAlignment = Enum.TextXAlignment.Left
-    }, panel)
+        BackgroundTransparency = 1, Text = text, TextSize = size or 12,
+        TextColor3 = color or C.white, Font = font or Enum.Font.Gotham,
+        TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Center
+    }, parent)
+end
+local function button(parent, text, pos, size, color)
+    local b = make("TextButton", {
+        Position = pos, Size = size, BackgroundColor3 = color or C.card2,
+        BorderSizePixel = 0, Text = text, TextColor3 = C.white,
+        TextSize = 11, Font = Enum.Font.GothamBold, AutoButtonColor = false
+    }, parent)
+    corner(b, 9)
+    b.MouseEnter:Connect(function() tween(b, .16, {BackgroundColor3 = C.purple}) end)
+    b.MouseLeave:Connect(function() tween(b, .2, {BackgroundColor3 = color or C.card2}) end)
+    return b
+end
+local function icon(parent, glyph, pos, tint)
+    -- Lightweight vector-style glyph badge; no external image asset required.
+    local holder = make("Frame", {Position = pos, Size = UDim2.fromOffset(30,30), BackgroundColor3 = C.card2, BorderSizePixel = 0}, parent)
+    corner(holder, 9)
+    label(holder, glyph, 17, tint or C.purple, Enum.Font.GothamBold).Size = UDim2.fromScale(1,1)
+    return holder
 end
 
-local function input(placeholder, y, h)
-    local box = make("TextBox", {
-        Size = UDim2.new(1, -28, 0, h), Position = UDim2.fromOffset(14, y),
-        BackgroundColor3 = Color3.fromRGB(30, 30, 41), TextColor3 = Color3.fromRGB(245,245,250),
-        PlaceholderColor3 = Color3.fromRGB(130,126,145), PlaceholderText = placeholder,
-        Text = "", TextSize = 12, Font = Enum.Font.Gotham,
-        ClearTextOnFocus = false, BorderSizePixel = 0,
-        TextXAlignment = Enum.TextXAlignment.Left
-    }, panel)
-    Instance.new("UICorner", box).CornerRadius = UDim.new(0, 7)
-    make("UIPadding", {PaddingLeft = UDim.new(0, 9), PaddingRight = UDim.new(0, 9)}, box)
+local gui = make("ScreenGui", {Name="OPFruitFinder", ResetOnSpawn=false, ZIndexBehavior=Enum.ZIndexBehavior.Sibling}, playerGui)
+local shade = make("Frame", {Size=UDim2.fromScale(1,1), BackgroundColor3=Color3.new(0,0,0), BackgroundTransparency=1, Visible=false}, gui)
+local panel = make("Frame", {
+    AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.53),
+    Size=UDim2.fromOffset(370,510), BackgroundColor3=C.bg, BackgroundTransparency=1,
+    BorderSizePixel=0, ClipsDescendants=true
+}, gui)
+corner(panel, 18)
+local edge = stroke(panel, C.purple, 1.4, .12)
+local scale = make("UIScale", {Scale=.92}, panel)
+
+local top = make("Frame", {Size=UDim2.new(1,0,0,72), BackgroundColor3=C.panel, BorderSizePixel=0}, panel)
+icon(top, "✦", UDim2.fromOffset(16,17), C.pink)
+local title = label(top, "OP FRUIT FINDER", 16, C.white, Enum.Font.GothamBlack)
+title.Position, title.Size = UDim2.fromOffset(56,12), UDim2.fromOffset(245,24)
+local sub = label(top, "FIRST SEA  /  LIVE ALERT COMPANION", 8, C.muted, Enum.Font.GothamBold)
+sub.Position, sub.Size = UDim2.fromOffset(57,37), UDim2.fromOffset(250,16)
+local close = button(top, "×", UDim2.new(1,-45,0,17), UDim2.fromOffset(29,29), C.card2)
+close.TextSize = 20
+close.MouseButton1Click:Connect(function()
+    tween(panel, .22, {BackgroundTransparency=1, Position=UDim2.fromScale(.5,.54)})
+    tween(scale,.22,{Scale=.88})
+    task.wait(.23)
+    gui:Destroy()
+end)
+
+local nav = make("Frame", {Position=UDim2.fromOffset(13,82), Size=UDim2.new(1,-26,0,38), BackgroundColor3=C.panel, BorderSizePixel=0}, panel)
+corner(nav, 11)
+local pages = {}
+local currentPage = "FINDER"
+local content = make("Frame", {Position=UDim2.fromOffset(13,130), Size=UDim2.new(1,-26,1,-143), BackgroundTransparency=1}, panel)
+local function newPage(name)
+    local p = make("ScrollingFrame", {Name=name, Size=UDim2.fromScale(1,1), BackgroundTransparency=1, BorderSizePixel=0, ScrollBarThickness=2, ScrollBarImageColor3=C.purple, CanvasSize=UDim2.new(0,0,0,0), Visible=false}, content)
+    make("UIListLayout", {Padding=UDim.new(0,10), SortOrder=Enum.SortOrder.LayoutOrder}, p)
+    make("UIPadding", {PaddingBottom=UDim.new(0,8)}, p)
+    pages[name] = p
+    return p
+end
+local finder = newPage("FINDER")
+local storage = newPage("STORAGE")
+local settings = newPage("FILTERS")
+local navButtons = {}
+local function showPage(name)
+    currentPage = name
+    for n,p in pairs(pages) do p.Visible = (n==name) end
+    for n,b in pairs(navButtons) do
+        tween(b,.16,{BackgroundColor3=n==name and C.purple or C.card})
+    end
+end
+for i,name in ipairs({"FINDER","STORAGE","FILTERS"}) do
+    local b = button(nav, name, UDim2.new((i-1)/3,4,0,4), UDim2.new(1/3,-8,1,-8), C.card)
+    b.TextSize = 9
+    navButtons[name]=b
+    b.MouseButton1Click:Connect(function() showPage(name) end)
+end
+
+local function section(parent, titleText, desc)
+    local wrap = make("Frame", {Size=UDim2.new(1,-2,0,52), BackgroundTransparency=1}, parent)
+    local t = label(wrap,titleText,13,C.white,Enum.Font.GothamBold)
+    t.Size=UDim2.new(1,0,0,22)
+    local d = label(wrap,desc or "",9,C.muted)
+    d.Position=UDim2.fromOffset(0,24); d.Size=UDim2.new(1,0,0,18)
+    return wrap
+end
+local function textBox(parent, placeholder, height)
+    local box = make("TextBox", {Size=UDim2.new(1,-2,0,height or 42), BackgroundColor3=C.card, BorderSizePixel=0, Text="", PlaceholderText=placeholder, PlaceholderColor3=C.muted, TextColor3=C.white, TextSize=11, Font=Enum.Font.Gotham, ClearTextOnFocus=false, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Center}, parent)
+    corner(box,10)
+    make("UIPadding",{PaddingLeft=UDim.new(0,12),PaddingRight=UDim.new(0,10)},box)
     return box
 end
-
-caption("PASTE ALERT TEXT", 52)
-local alert = input("Fruit=Kitsune | Rarity=Mythical | Sea=First | ServerId=...", 73, 58)
-alert.TextWrapped = true
-alert.TextYAlignment = Enum.TextYAlignment.Top
-caption("SERVER ID (OPTIONAL IF INCLUDED ABOVE)", 140)
-local server = input("Server instance ID", 160, 34)
-
-local status = make("TextLabel", {
-    Size = UDim2.new(1, -28, 0, 42), Position = UDim2.fromOffset(14, 203),
-    BackgroundTransparency = 1, Text = "Waiting for an alert.",
-    TextColor3 = Color3.fromRGB(180, 175, 194), TextSize = 11,
-    Font = Enum.Font.Gotham, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
-    TextYAlignment = Enum.TextYAlignment.Top
-}, panel)
-
-local function actionButton(text, y)
-    local b = make("TextButton", {
-        Size = UDim2.new(1, -28, 0, 34), Position = UDim2.fromOffset(14, y),
-        BackgroundColor3 = Color3.fromRGB(105, 69, 177), TextColor3 = Color3.new(1,1,1),
-        Text = text, TextSize = 12, Font = Enum.Font.GothamBold, BorderSizePixel = 0
-    }, panel)
-    Instance.new("UICorner", b).CornerRadius = UDim.new(0, 7)
+local function action(parent, text, color)
+    local b=button(parent,text,UDim2.new(),UDim2.new(1,-2,0,39),color or C.purple)
+    b.LayoutOrder=99
     return b
 end
 
-local validate = actionButton("VALIDATE FIRST SEA ALERT", 251)
-local copy = actionButton("COPY MANUAL JOIN LINK", 292)
-local joinUrl = nil
-
-local function field(text, key)
-    local escaped = key:gsub("([^%w])", "%%%1")
-    local value = text:match(escaped .. "%s*[:=]%s*([^|,\n]+)")
-    return value and value:gsub("^%s+", ""):gsub("%s+$", "") or nil
+-- FINDER PAGE
+section(finder,"Alert scanner","Paste a notifier alert. Matching is local and manual.")
+local alertBox=textBox(finder,"Fruit=Kitsune | Rarity=Mythical | Sea=First | ServerId=...",68)
+alertBox.TextWrapped=true
+alertBox.TextYAlignment=Enum.TextYAlignment.Top
+local serverBox=textBox(finder,"Server instance ID (optional if in alert)",38)
+local resultCard=make("Frame",{Size=UDim2.new(1,-2,0,88),BackgroundColor3=C.panel,BorderSizePixel=0},finder)
+corner(resultCard,12); stroke(resultCard,C.purple,1,.55)
+icon(resultCard,"⌕",UDim2.fromOffset(11,12),C.blue)
+local resultTitle=label(resultCard,"READY TO SCAN",11,C.white,Enum.Font.GothamBold)
+resultTitle.Position=UDim2.fromOffset(51,10); resultTitle.Size=UDim2.new(1,-62,0,20)
+local resultText=label(resultCard,"Waiting for a pasted alert.",9,C.muted)
+resultText.Position=UDim2.fromOffset(51,34); resultText.Size=UDim2.new(1,-62,0,42); resultText.TextWrapped=true; resultText.TextYAlignment=Enum.TextYAlignment.Top
+local validate=action(finder,"SCAN + APPLY RARITY FILTER")
+local copy=action(finder,"COPY MANUAL SERVER LINK",C.card2)
+local joinUrl=nil
+local lastMatch=nil
+local function field(text,key)
+    local pattern=key:gsub("([^%w])","%%%1")
+    local value=text:match(pattern.."%s*[:=]%s*([^|,\n]+)")
+    return value and value:gsub("^%s+",""):gsub("%s+$","") or nil
 end
-
+local function setResult(ok,heading,message,color)
+    resultTitle.Text=heading
+    resultText.Text=message
+    resultTitle.TextColor3=color
+    resultText.TextColor3=C.muted
+    tween(resultCard,.18,{BackgroundColor3=ok and Color3.fromRGB(22,35,34) or C.panel})
+end
 validate.MouseButton1Click:Connect(function()
-    local text = alert.Text
-    local fruit = field(text, "Fruit")
-    local rarity = field(text, "Rarity")
-    local sea = field(text, "Sea")
-    local id = server.Text:gsub("^%s+", ""):gsub("%s+$", "")
-    if id == "" then id = field(text, "ServerId") or field(text, "Server ID") or "" end
-
-    if not fruit or not rarity or not sea or id == "" then
-        joinUrl = nil
-        status.TextColor3 = Color3.fromRGB(255, 180, 100)
-        status.Text = "Missing fields. Required: Fruit, Rarity, Sea and ServerId."
-        return
+    local raw=alertBox.Text
+    local fruit=field(raw,"Fruit")
+    local rarity=field(raw,"Rarity")
+    local sea=field(raw,"Sea")
+    local id=serverBox.Text:gsub("^%s+",""):gsub("%s+$","")
+    if id=="" then id=field(raw,"ServerId") or field(raw,"Server ID") or "" end
+    if not fruit or not rarity or not sea or id=="" then
+        joinUrl=nil; setResult(false,"INCOMPLETE ALERT","Required: Fruit, Rarity, Sea and ServerId.",C.gold); return
     end
-    if rarity:lower() ~= "legendary" and rarity:lower() ~= "mythical" then
-        joinUrl = nil
-        status.TextColor3 = Color3.fromRGB(255, 120, 120)
-        status.Text = "Filtered out: rarity is not Legendary or Mythical."
-        return
+    local rank=rarity:lower()
+    if (rank=="legendary" and not _G.OPFF_Legendary) or (rank=="mythical" and not _G.OPFF_Mythical) then
+        joinUrl=nil; setResult(false,"FILTERED OUT",rarity.." filter is disabled in Filters.",C.gold); return
     end
-    if sea:lower() ~= "first" and sea:lower() ~= "first sea" then
-        joinUrl = nil
-        status.TextColor3 = Color3.fromRGB(255, 120, 120)
-        status.Text = "Filtered out: this alert is not from First Sea."
-        return
+    if rank~="legendary" and rank~="mythical" then
+        joinUrl=nil; setResult(false,"RARITY NOT TRACKED","Only Legendary and Mythical alerts are accepted.",C.red); return
+    end
+    if sea:lower()~="first" and sea:lower()~="first sea" then
+        joinUrl=nil; setResult(false,"WRONG SEA","This companion is configured for First Sea only.",C.red); return
     end
     if not id:match("^[%w%-]+$") then
-        joinUrl = nil
-        status.TextColor3 = Color3.fromRGB(255, 120, 120)
-        status.Text = "Server ID contains unsupported characters."
-        return
+        joinUrl=nil; setResult(false,"INVALID SERVER ID","Server ID contains unsupported characters.",C.red); return
     end
-
-    joinUrl = "https://www.roblox.com/games/start?placeId=2753915549&gameInstanceId=" .. id
-    status.TextColor3 = Color3.fromRGB(130, 235, 170)
-    status.Text = "MATCH: " .. fruit .. " (" .. rarity .. ") — First Sea. Link prepared for manual opening."
+    joinUrl="https://www.roblox.com/games/start?placeId=2753915549&gameInstanceId="..id
+    lastMatch={fruit=fruit,rarity=rarity,sea="First Sea",id=id,stored=false}
+    setResult(true,"MATCH FOUND  •  "..rank:upper(),fruit.." / "..rarity.." / First Sea. Server link is ready for manual opening.",C.green)
 end)
-
 copy.MouseButton1Click:Connect(function()
-    if not joinUrl then
-        status.TextColor3 = Color3.fromRGB(255, 180, 100)
-        status.Text = "Validate a matching alert first."
-        return
-    end
-    if typeof(setclipboard) == "function" then
-        setclipboard(joinUrl)
-        status.Text = "Link copied. Open it manually in Roblox."
+    if not joinUrl then setResult(false,"NO VALID LINK","Scan a matching alert first.",C.gold); return end
+    if typeof(setclipboard)=="function" then
+        setclipboard(joinUrl); setResult(true,"LINK COPIED","Open the Roblox server link manually.",C.green)
     else
-        status.Text = "Clipboard helper is unavailable in this executor."
+        setResult(false,"CLIPBOARD UNAVAILABLE","Your executor does not expose setclipboard.",C.gold)
     end
 end)
+
+-- STORAGE PAGE: session-only watchlist; user confirms storage manually.
+section(storage,"Fruit storage tracker","Session watchlist — no inventory changes are made.")
+local storageInfo=make("Frame",{Size=UDim2.new(1,-2,0,64),BackgroundColor3=C.panel,BorderSizePixel=0},storage)
+corner(storageInfo,11)
+local storageCount=label(storageInfo,"0",22,C.green,Enum.Font.GothamBlack)
+storageCount.Position=UDim2.fromOffset(13,7); storageCount.Size=UDim2.fromOffset(55,28)
+local storageDesc=label(storageInfo,"MANUALLY CONFIRMED AS STORED",8,C.muted,Enum.Font.GothamBold)
+storageDesc.Position=UDim2.fromOffset(72,12); storageDesc.Size=UDim2.new(1,-80,0,22)
+local storageList=make("Frame",{Size=UDim2.new(1,-2,0,8),BackgroundTransparency=1},storage)
+local storageLayout=make("UIListLayout",{Padding=UDim.new(0,7),SortOrder=Enum.SortOrder.LayoutOrder},storageList)
+local storageEntries={}
+local function refreshStorage()
+    for _,child in ipairs(storageList:GetChildren()) do if child:IsA("Frame") then child:Destroy() end end
+    local count=0
+    for _,entry in ipairs(storageEntries) do
+        if entry.stored then
+            count=count+1
+            local row=make("Frame",{Size=UDim2.new(1,0,0,48),BackgroundColor3=C.card,BorderSizePixel=0},storageList)
+            corner(row,9)
+            label(row,entry.fruit,11,C.white,Enum.Font.GothamBold).Position=UDim2.fromOffset(11,5)
+            local meta=label(row,entry.rarity.."  •  "..entry.sea,8,C.muted)
+            meta.Position=UDim2.fromOffset(11,25); meta.Size=UDim2.new(1,-20,0,15)
+        end
+    end
+    storageCount.Text=tostring(count)
+    storageList.Size=UDim2.new(1,-2,0,math.max(8,count*55))
+    storage.CanvasSize=UDim2.new(0,0,0,130+count*55)
+end
+local markStored=action(storage,"MARK LATEST MATCH AS STORED",C.green)
+markStored.TextColor3=Color3.fromRGB(12,20,18)
+markStored.MouseButton1Click:Connect(function()
+    if not lastMatch then setResult(false,"NO MATCH","Scan a fruit alert before confirming storage.",C.gold); return end
+    if not lastMatch.stored then
+        lastMatch.stored=true
+        table.insert(storageEntries,lastMatch)
+        refreshStorage()
+    end
+    markStored.Text="LATEST MATCH CONFIRMED"
+end)
+local clearStorage=action(storage,"CLEAR SESSION WATCHLIST",C.card2)
+clearStorage.MouseButton1Click:Connect(function()
+    table.clear(storageEntries)
+    if lastMatch then lastMatch.stored=false end
+    markStored.Text="MARK LATEST MATCH AS STORED"
+    refreshStorage()
+end)
+
+-- FILTERS PAGE
+section(settings,"Rarity filters","Choose which alert rarities the scanner accepts.")
+_G.OPFF_Legendary=true
+_G.OPFF_Mythical=true
+local function filterRow(name,desc,initial,tint,callback)
+    local row=make("Frame",{Size=UDim2.new(1,-2,0,66),BackgroundColor3=C.card,BorderSizePixel=0},settings)
+    corner(row,11); stroke(row,tint,1,.72)
+    local dot=make("Frame",{Position=UDim2.fromOffset(13,19),Size=UDim2.fromOffset(27,27),BackgroundColor3=tint,BorderSizePixel=0},row)
+    corner(dot,9)
+    label(dot,"✦",14,C.bg,Enum.Font.GothamBlack).Size=UDim2.fromScale(1,1)
+    local t=label(row,name,12,C.white,Enum.Font.GothamBold)
+    t.Position=UDim2.fromOffset(51,10); t.Size=UDim2.fromOffset(170,20)
+    local d=label(row,desc,8,C.muted)
+    d.Position=UDim2.fromOffset(51,33); d.Size=UDim2.fromOffset(190,17)
+    local toggle=button(row,initial and "ON" or "OFF",UDim2.new(1,-65,.5,-15),UDim2.fromOffset(52,30),initial and tint or C.card2)
+    local enabled=initial
+    toggle.MouseButton1Click:Connect(function()
+        enabled=not enabled
+        toggle.Text=enabled and "ON" or "OFF"
+        tween(toggle,.18,{BackgroundColor3=enabled and tint or C.card2})
+        callback(enabled)
+    end)
+end
+filterRow("LEGENDARY","High-tier fruit alerts",true,C.gold,function(v) _G.OPFF_Legendary=v end)
+filterRow("MYTHICAL","Ultra-rare fruit alerts",true,C.pink,function(v) _G.OPFF_Mythical=v end)
+local note=make("Frame",{Size=UDim2.new(1,-2,0,75),BackgroundColor3=C.panel,BorderSizePixel=0},settings)
+corner(note,10)
+local noteText=label(note,"STORAGE NOTE\nThis tool cannot access or change your Blox Fruits inventory. Use the tracker to record a storage action you completed yourself.",9,C.muted)
+noteText.Position=UDim2.fromOffset(12,8); noteText.Size=UDim2.new(1,-24,1,-16); noteText.TextWrapped=true; noteText.TextYAlignment=Enum.TextYAlignment.Top
+
+-- Keep scroll areas sized to their UIListLayouts.
+for _,page in pairs(pages) do
+    local layout=page:FindFirstChildOfClass("UIListLayout")
+    layout:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        page.CanvasSize=UDim2.new(0,0,0,layout.AbsoluteContentSize.Y+12)
+    end)
+end
+showPage("FINDER")
+shade.Visible=true
+tween(shade,.22,{BackgroundTransparency=.48})
+tween(panel,.3,{BackgroundTransparency=0,Position=UDim2.fromScale(.5,.5)})
+tween(scale,.32,{Scale=1})
