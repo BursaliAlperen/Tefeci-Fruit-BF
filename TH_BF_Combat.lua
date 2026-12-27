@@ -11,6 +11,7 @@ local TS = game:GetService("TweenService")
 local HS = game:GetService("HttpService")
 local VU = game:GetService("VirtualUser")
 local L = game:GetService("Lighting")
+local SS = game:GetService("SoundService")
 local LP = P.LocalPlayer
 local Cam = W.CurrentCamera
 
@@ -49,6 +50,8 @@ local Cf = {
     ESP = false, ESPHL = true, ESPBox = true, ESPName = true, ESPHP = true, ESPMax = 300,
     GuiKey = Enum.KeyCode.RightShift, PanicKey = Enum.KeyCode.End,
     EscapeHP = 20, EvadeAgg = 60, Hitbox = "Head",
+    AutoLagReduce = true, LowGraphics = false, HideVFX = false,
+    AutoStart = false, ChristmasMode = true, ChristmasMusic = false,
 }
 
 local CfgPath = "TefeciHub_Combat_v2.json"
@@ -1030,21 +1033,22 @@ end
 
 -- Persistence & Panic
 local function saveCfg()
-    if not hasWF then return end
+    if not hasWF then return false end
     local d = {}
     for k, v in pairs(Cf) do
         if typeof(v) == "EnumItem" then d[k] = {__enum = v.Name}
         elseif type(v) ~= "function" and type(v) ~= "userdata" then d[k] = v end
     end
-    pcall(function() writefile(CfgPath, HS:JSONEncode(d)) end)
+    local ok = pcall(function() writefile(CfgPath, HS:JSONEncode(d)) end)
+    return ok
 end
 
 local function loadCfg()
-    if not hasRF then return end
+    if not hasRF then return false end
     local ok, c = pcall(readfile, CfgPath)
-    if not ok or not c then return end
+    if not ok or not c then return false end
     local ok2, d = pcall(function() return HS:JSONDecode(c) end)
-    if not ok2 or type(d) ~= "table" then return end
+    if not ok2 or type(d) ~= "table" then return false end
     for k, v in pairs(d) do
         if Cf[k] ~= nil then
             if type(v) == "table" and v.__enum then
@@ -1052,9 +1056,86 @@ local function loadCfg()
             else Cf[k] = v end
         end
     end
+    return true
 end
 
 local GR = {_rf = {}}
+
+
+-- Local-only visual performance controls. These do not change server gameplay.
+local Perf = { saved = setmetatable({}, {__mode = "k"}), active = false, connections = {} }
+local function isVisualEffect(obj)
+    return obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
+        or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles")
+        or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight")
+        or obj:IsA("BloomEffect") or obj:IsA("BlurEffect") or obj:IsA("SunRaysEffect")
+        or obj:IsA("ColorCorrectionEffect") or obj:IsA("DepthOfFieldEffect")
+end
+local function setVisualSuppressed(obj, suppressed)
+    if not isVisualEffect(obj) then return end
+    if suppressed then
+        if Perf.saved[obj] == nil then
+            local ok, value = pcall(function() return obj.Enabled end)
+            if ok then Perf.saved[obj] = value end
+        end
+        pcall(function() obj.Enabled = false end)
+    else
+        local old = Perf.saved[obj]
+        if old ~= nil then pcall(function() obj.Enabled = old end); Perf.saved[obj] = nil end
+    end
+end
+local function applyVisualPerformance()
+    local shouldSuppress = Cf.HideVFX or Cf.LowGraphics or Perf.active
+    if shouldSuppress then
+        for _, obj in ipairs(L:GetDescendants()) do setVisualSuppressed(obj, true) end
+        for _, obj in ipairs(W:GetDescendants()) do setVisualSuppressed(obj, true) end
+    else
+        for obj, old in pairs(Perf.saved) do
+            if obj and obj.Parent then pcall(function() obj.Enabled = old end) end
+            Perf.saved[obj] = nil
+        end
+    end
+end
+local function setChristmasMusic(enabled)
+    local sound = SS:FindFirstChild("TefeciChristmasMusic")
+    if enabled then
+        if not sound then
+            sound = Instance.new("Sound")
+            sound.Name = "TefeciChristmasMusic"
+            sound.SoundId = "rbxassetid://9038469957"
+            sound.Volume = 0.22
+            sound.Looped = true
+            sound.Parent = SS
+        end
+        pcall(function() sound:Play() end)
+    elseif sound then
+        pcall(function() sound:Stop() end)
+    end
+end
+local function startPerformanceWatcher()
+    if Perf.connections.added then return end
+    Perf.connections.added = W.DescendantAdded:Connect(function(obj)
+        if Cf.HideVFX or Cf.LowGraphics or Perf.active then setVisualSuppressed(obj, true) end
+    end)
+    Perf.connections.lighting = L.DescendantAdded:Connect(function(obj)
+        if Cf.HideVFX or Cf.LowGraphics or Perf.active then setVisualSuppressed(obj, true) end
+    end)
+    task.spawn(function()
+        while St.run do
+            task.wait(2)
+            if Cf.AutoLagReduce then
+                if St.fps > 0 and St.fps < 32 then
+                    Perf.active = true
+                elseif St.fps >= 48 then
+                    Perf.active = false
+                end
+            else
+                Perf.active = false
+            end
+            applyVisualPerformance()
+        end
+    end)
+end
 
 local function panic()
     Cf.AutoPvP = false; Cf.SilentAim = false; Cf.Aimbot = false
@@ -1275,11 +1356,25 @@ end
 
 local function mkGUI()
     if GR.gui then return end
+    local pg = LP:WaitForChild("PlayerGui", 10)
+    if not pg then warn("[TefeciHub] PlayerGui unavailable; UI not created"); return end
     local sg = Instance.new("ScreenGui")
     sg.Name = "TefeciHub_Combat_V2"; sg.ResetOnSpawn = false
+    sg.IgnoreGuiInset = true
+    sg.Enabled = true
     sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-    sg.DisplayOrder = 100 -- Ensure UI stays on top of ESP/FOV
-    sg.Parent = LP:WaitForChild("PlayerGui")
+    sg.DisplayOrder = 1000
+    sg.Parent = pg
+    local uiScale = Instance.new("UIScale")
+    uiScale.Name = "ResponsiveScale"
+    uiScale.Parent = sg
+    local function updateScale()
+        local camera = W.CurrentCamera
+        local viewport = camera and camera.ViewportSize or Vector2.new(800, 600)
+        uiScale.Scale = math.clamp(math.min(viewport.X / 640, viewport.Y / 540), 0.55, 1)
+    end
+    updateScale()
+    if W.CurrentCamera then W.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale) end
     GR.gui = sg
     
     -- Floating Action Button
@@ -1328,7 +1423,10 @@ local function mkGUI()
     Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 18)
     ink(Main, 3, C.ink)
     local mg = Instance.new("UIGradient", Main)
-    mg.Color = ColorSequence.new(C.md, C.dp); mg.Rotation = 90
+    mg.Color = Cf.ChristmasMode
+        and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
+        or ColorSequence.new(C.md, C.dp)
+    mg.Rotation = 90
     GR.wrap = wrap
     
     -- Inner Glass Layer
@@ -1345,7 +1443,10 @@ local function mkGUI()
     Instance.new("UICorner", hdr).CornerRadius = UDim.new(0, 12)
     ink(hdr, 2.4, C.ink)
     local hg = Instance.new("UIGradient", hdr)
-    hg.Color = ColorSequence.new(C.bh, C.br); hg.Rotation = 90
+    hg.Color = Cf.ChristmasMode
+        and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
+        or ColorSequence.new(C.bh, C.br)
+    hg.Rotation = 0
     
     local hb = Instance.new("Frame", hdr)
     hb.Size = UDim2.new(0, 32, 0, 32); hb.Position = UDim2.new(0, 8, 0.5, -16)
@@ -1353,16 +1454,31 @@ local function mkGUI()
     Instance.new("UICorner", hb).CornerRadius = UDim.new(0, 9)
     ink(hb, 2, C.ink)
     local hi = ico(hb, "diamond", 16, C.ink); hi.Position = UDim2.new(0.5, -8, 0.5, -8)
+    if Cf.ChristmasMode then
+        for i = 1, 9 do
+            local flake = Instance.new("TextLabel", hdr)
+            flake.BackgroundTransparency = 1
+            flake.Text = "✦"
+            flake.TextColor3 = Color3.fromRGB(245, 250, 255)
+            flake.TextTransparency = 0.18
+            flake.Font = Enum.Font.GothamBold
+            flake.TextSize = 9 + (i % 3) * 3
+            flake.Size = UDim2.fromOffset(16, 16)
+            flake.Position = UDim2.new(0, 310 + i * 25, 0, (i % 2) * 23)
+            flake.ZIndex = 6
+            TS:Create(flake, TweenInfo.new(1.8 + i * 0.12, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {TextTransparency = 0.72, Rotation = 35}):Play()
+        end
+    end
     
     local ttl = Instance.new("TextLabel", hdr)
     ttl.Size = UDim2.new(1, -50, 0, 20); ttl.Position = UDim2.new(0, 48, 0, 5)
-    ttl.BackgroundTransparency = 1; ttl.Text = "TEFECI HUB | BF COMBAT V2"
+    ttl.BackgroundTransparency = 1; ttl.Text = Cf.ChristmasMode and "TEFECI HUB | WINTER EDITION" or "TEFECI HUB | BF COMBAT V2"
     ttl.TextColor3 = C.wh; ttl.Font = Enum.Font.GothamBlack; ttl.TextSize = 15
     ttl.TextXAlignment = Enum.TextXAlignment.Left; ttl.ZIndex = 5
     
     local sub = Instance.new("TextLabel", hdr)
     sub.Size = UDim2.new(1, -50, 0, 14); sub.Position = UDim2.new(0, 48, 0, 28)
-    sub.BackgroundTransparency = 1; sub.Text = "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD"
+    sub.BackgroundTransparency = 1; sub.Text = Cf.ChristmasMode and "HOLIDAY THEME  •  PERFORMANCE CONTROL" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD"
     sub.TextColor3 = C.yl; sub.Font = Enum.Font.GothamBold; sub.TextSize = 9
     sub.TextXAlignment = Enum.TextXAlignment.Left; sub.ZIndex = 5
     
@@ -1556,6 +1672,14 @@ local function mkGUI()
     
     -- TAB 5: CONFIG
     local t5 = TCont[5]
+    sec(t5, "PERFORMANCE")
+    tgl(t5, "Auto Lag Reduce", "Adaptive local visual optimization", function() return Cf.AutoLagReduce end, function(v) Cf.AutoLagReduce = v; applyVisualPerformance() end)
+    tgl(t5, "Low Graphics", "Hide heavy local visual effects", function() return Cf.LowGraphics end, function(v) Cf.LowGraphics = v; applyVisualPerformance() end)
+    tgl(t5, "Hide VFX", "Disable particles, beams and post effects", function() return Cf.HideVFX end, function(v) Cf.HideVFX = v; applyVisualPerformance() end)
+    sec(t5, "CHRISTMAS THEME")
+    tgl(t5, "Christmas Background", "Winter colors and animated sparkle", function() return Cf.ChristmasMode end, function(v) Cf.ChristmasMode = v end)
+    tgl(t5, "Christmas Music", "Merry Holidays • Creator Store audio", function() return Cf.ChristmasMusic end, function(v) Cf.ChristmasMusic = v; setChristmasMusic(v) end)
+    tgl(t5, "Auto Start", "Restore saved local settings at launch", function() return Cf.AutoStart end, function(v) Cf.AutoStart = v end)
     sec(t5, "HUMAN ENGINE")
     tgl(t5, "Human Engine", "Gaussian delays", function() return Cf.HumanEngine end, function(v) Cf.HumanEngine = v end)
     sld(t5, "React Min ms", function() return Cf.ReactionMin end, function(v) Cf.ReactionMin = v end, 80, 400)
@@ -1570,7 +1694,28 @@ local function mkGUI()
     sv.BorderSizePixel = 0; sv.AutoButtonColor = false
     Instance.new("UICorner", sv).CornerRadius = UDim.new(0, 9)
     ink(sv, 2, C.ink)
-    sv.MouseButton1Click:Connect(function() saveCfg() end)
+    sv.MouseButton1Click:Connect(function()
+        local ok = saveCfg()
+        sv.Text = ok and "CONFIG SAVED" or "SAVE UNAVAILABLE"
+        task.delay(1.4, function() if sv and sv.Parent then sv.Text = "SAVE CONFIG" end end)
+    end)
+    local ld = Instance.new("TextButton", t5)
+    ld.Size = UDim2.new(0, 160, 0, 30); ld.BackgroundColor3 = C.yl
+    ld.Text = "LOAD CONFIG"; ld.TextColor3 = C.ink
+    ld.Font = Enum.Font.GothamBlack; ld.TextSize = 12
+    ld.BorderSizePixel = 0; ld.AutoButtonColor = false
+    Instance.new("UICorner", ld).CornerRadius = UDim.new(0, 9)
+    ink(ld, 2, C.ink)
+    ld.MouseButton1Click:Connect(function()
+        local ok = loadCfg()
+        if ok then
+            if GR.refresh then GR.refresh() end
+            applyVisualPerformance()
+            setChristmasMusic(Cf.ChristmasMusic)
+        end
+        ld.Text = ok and "CONFIG LOADED" or "LOAD UNAVAILABLE"
+        task.delay(1.4, function() if ld and ld.Parent then ld.Text = "LOAD CONFIG" end end)
+    end)
     
     function GR.refresh()
         for _, f in ipairs(GR._rf) do pcall(f) end
@@ -1617,6 +1762,12 @@ end
 local function boot()
     loadCfg()
     mkGUI()
+    if Cf.AutoStart then
+        Cf.AutoLagReduce = true
+        applyVisualPerformance()
+    end
+    startPerformanceWatcher()
+    setChristmasMusic(Cf.ChristmasMusic)
     bindKeys()
     instSA()
     task.spawn(discRem)
