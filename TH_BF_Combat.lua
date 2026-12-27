@@ -1774,9 +1774,58 @@ local function mkGUI()
     tgl(t3, "Walk On Water", "Hover over water", function() return Cf.WalkOnWater end, function(v) Cf.WalkOnWater = v end)
     tgl(t3, "Anti AFK", "Prevent idle kick", function() return Cf.AntiAFK end, function(v) Cf.AntiAFK = v end)
     sec(t3, "REAL HAKI")
-    tgl(t3, "Buso Haki", "Tool + key J", function() return Cf.AutoBuso end, function(v) Cf.AutoBuso = v end)
-    tgl(t3, "Ken Haki", "No dark screen", function() return Cf.AutoKen end, function(v) Cf.AutoKen = v end)
-    tgl(t3, "Fullbody", "Tool + key K", function() return Cf.Fullbody end, function(v) Cf.Fullbody = v end)
+    tgl(t3, "Buso Haki", "Toggle Buso with J", function() return Cf.AutoBuso end, function(v) Cf.AutoBuso = v end)
+    tgl(t3, "Ken Haki", "Toggle Observation / Ken", function() return Cf.AutoKen end, function(v) Cf.AutoKen = v end)
+    tgl(t3, "Fullbody", "Toggle Fullbody with K", function() return Cf.Fullbody end, function(v) Cf.Fullbody = v end)
+
+    -- Manual combo reference cards (suggestions only; no automated player attacks).
+    sec(t3, "COMBO SUGGESTIONS")
+    local function comboCard(title, sequence, note)
+        local body = card(t3, UDim2.new(1, -8, 0, 58), 10)
+        local name = Instance.new("TextLabel", body)
+        name.Size = UDim2.new(1, -18, 0, 18)
+        name.Position = UDim2.new(0, 10, 0, 5)
+        name.BackgroundTransparency = 1
+        name.Text = title
+        name.TextColor3 = C.yl
+        name.Font = Enum.Font.GothamBlack
+        name.TextSize = 10
+        name.TextXAlignment = Enum.TextXAlignment.Left
+        name.ZIndex = 7
+        local keys = Instance.new("TextLabel", body)
+        keys.Size = UDim2.new(1, -18, 0, 16)
+        keys.Position = UDim2.new(0, 10, 0, 23)
+        keys.BackgroundTransparency = 1
+        keys.Text = sequence
+        keys.TextColor3 = C.wh
+        keys.Font = Enum.Font.GothamBold
+        keys.TextSize = 11
+        keys.TextXAlignment = Enum.TextXAlignment.Left
+        keys.ZIndex = 7
+        local hint = Instance.new("TextLabel", body)
+        hint.Size = UDim2.new(1, -18, 0, 13)
+        hint.Position = UDim2.new(0, 10, 0, 40)
+        hint.BackgroundTransparency = 1
+        hint.Text = note
+        hint.TextColor3 = C.td
+        hint.Font = Enum.Font.Gotham
+        hint.TextSize = 8
+        hint.TextXAlignment = Enum.TextXAlignment.Left
+        hint.ZIndex = 7
+    end
+    comboCard("STARTER • CLOSE RANGE", "M1 ×3  →  Z  →  X", "Basic opener; use only when the first skill confirms.")
+    comboCard("EXTENDED • SKILL CHAIN", "Z  →  M1 ×2  →  X  →  C", "Leave a short timing gap; exact order depends on fruit.")
+    comboCard("FINISHER • HIGH DAMAGE", "M1 ×3  →  C  →  V  →  B", "Save the final skill for a confirmed hit or safe opening.")
+    local comboNote = Instance.new("TextLabel", t3)
+    comboNote.Size = UDim2.new(1, -12, 0, 28)
+    comboNote.BackgroundTransparency = 1
+    comboNote.Text = "Manual reference only • Skill availability and stun windows vary by fruit."
+    comboNote.TextColor3 = C.td
+    comboNote.Font = Enum.Font.Gotham
+    comboNote.TextSize = 9
+    comboNote.TextWrapped = true
+    comboNote.ZIndex = 5
+
     sec(t3, "RACE")
     tgl(t3, "Race V3", "Auto V3", function() return Cf.RaceV3 end, function(v) Cf.RaceV3 = v end)
     tgl(t3, "Race V4", "Auto V4", function() return Cf.RaceV4 end, function(v) Cf.RaceV4 = v end)
