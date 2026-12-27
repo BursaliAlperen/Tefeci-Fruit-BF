@@ -89,8 +89,8 @@ local function bindKnownRemotes()
     else
         warn("[TefeciHub] Remotes.CommF_ RemoteFunction not found")
     end
-    St.remoteReady = true
-    return St.rem.CommF_ and 1 or 0
+    St.remoteReady = St.rem.CommF_ ~= nil
+    return St.remoteReady and 1 or 0
 end
 
 local function getRem(pat)
@@ -1395,7 +1395,17 @@ local function mkGUI()
         uiScale.Scale = math.clamp(math.min(viewport.X / 640, viewport.Y / 540), 0.55, 1)
     end
     updateScale()
-    if W.CurrentCamera then W.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale) end
+    local cameraConnection
+    local function bindCameraViewport()
+        if cameraConnection then cameraConnection:Disconnect(); cameraConnection = nil end
+        local camera = W.CurrentCamera
+        if camera then
+            cameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
+        end
+        updateScale()
+    end
+    W:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCameraViewport)
+    bindCameraViewport()
     GR.gui = sg
     
     -- Floating Action Button
@@ -1513,13 +1523,23 @@ local function mkGUI()
     -- Drag Logic
     local ds, do0 = nil, nil
     hdr.InputBegan:Connect(function(ip)
-        if ip.UserInputType == Enum.UserInputType.MouseButton1 then
-            ds = ip.Position; do0 = wrap.Position
-            ip.Changed:Connect(function() if ip.UserInputState == Enum.UserInputState.End then ds = nil; do0 = nil end end)
+        local isMouse = ip.UserInputType == Enum.UserInputType.MouseButton1
+        local isTouch = ip.UserInputType == Enum.UserInputType.Touch
+        if isMouse or isTouch then
+            ds = ip.Position
+            do0 = wrap.Position
+            ip.Changed:Connect(function()
+                if ip.UserInputState == Enum.UserInputState.End then
+                    ds = nil
+                    do0 = nil
+                end
+            end)
         end
     end)
     U.InputChanged:Connect(function(ip)
-        if ds and ip.UserInputType == Enum.UserInputType.MouseMovement then
+        local isPointerMove = ip.UserInputType == Enum.UserInputType.MouseMovement
+            or ip.UserInputType == Enum.UserInputType.Touch
+        if ds and do0 and isPointerMove then
             local dl = ip.Position - ds
             wrap.Position = UDim2.new(do0.X.Scale, do0.X.Offset + dl.X, do0.Y.Scale, do0.Y.Offset + dl.Y)
         end
