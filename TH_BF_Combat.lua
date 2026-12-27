@@ -1336,20 +1336,35 @@ local function sld(p, lbl, get, set, mn, mx)
     rf()
     table.insert(GR._rf, rf)
     local dr = false
+    local dragInput = nil
+    local function updateSlider(x)
+        local ax = bar.AbsolutePosition.X
+        local w = math.max(bar.AbsoluteSize.X, 1)
+        local t = clamp((x - ax) / w, 0, 1)
+        set(math.floor(mn + t * (mx - mn) + 0.5))
+        rf()
+    end
     bar.InputBegan:Connect(function(ip)
-        if ip.UserInputType == Enum.UserInputType.MouseButton1 then
+        if ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch then
             dr = true
-            while dr do
-                local mxp = U:GetMouseLocation().X
-                local ax = bar.AbsolutePosition.X; local w = bar.AbsoluteSize.X
-                local t = clamp((mxp - ax) / w, 0, 1)
-                set(math.floor(mn + t * (mx - mn) + 0.5)); rf(); R.RenderStepped:Wait()
-            end
-            saveCfg()
+            dragInput = ip
+            updateSlider(ip.Position.X)
+        end
+    end)
+    U.InputChanged:Connect(function(ip)
+        if not dr then return end
+        if ip.UserInputType == Enum.UserInputType.MouseMovement then
+            updateSlider(U:GetMouseLocation().X)
+        elseif ip.UserInputType == Enum.UserInputType.Touch and dragInput == ip then
+            updateSlider(ip.Position.X)
         end
     end)
     U.InputEnded:Connect(function(ip)
-        if ip.UserInputType == Enum.UserInputType.MouseButton1 then dr = false end
+        if dr and (ip.UserInputType == Enum.UserInputType.MouseButton1 or ip.UserInputType == Enum.UserInputType.Touch) then
+            dr = false
+            dragInput = nil
+            saveCfg()
+        end
     end)
 end
 
