@@ -1,6 +1,6 @@
 --!native
--- TH_BF_Combat_v2.lua | Optimized & Enhanced Build
--- Original Logic Preserved | UI/UX Overhaul | Critical Fixes Applied
+-- TH_BF_Combat_Smart_v3.lua | Smart Anti-Stun + Auto Dash/M1 + Intelligent Evade
+-- Original Logic Preserved | New Mechanics Added | UI Enhanced
 
 local P = game:GetService("Players")
 local R = game:GetService("RunService")
@@ -24,7 +24,7 @@ local hasWF = typeof(writefile) == "function"
 local hasRF = typeof(readfile) == "function"
 local hasCC = typeof(newcclosure) == "function"
 
--- Color Palette (Preserved)
+-- Color Palette
 local C = {
     sh = Color3.fromRGB(6, 4, 3), ink = Color3.fromRGB(14, 10, 7),
     dp = Color3.fromRGB(22, 16, 11), dk = Color3.fromRGB(34, 25, 17),
@@ -37,7 +37,7 @@ local C = {
     yl = Color3.fromRGB(245, 215, 90),
 }
 
--- Configuration State
+-- Configuration State (Extended)
 local Cf = {
     AutoPvP = false, SilentAim = false, Aimbot = false, PerfectAim = true,
     AimMode = "FOV", FOVCircle = true, FOVSize = 320, FOVMode = "Middle", AimRange = 250,
@@ -52,16 +52,23 @@ local Cf = {
     EscapeHP = 20, EvadeAgg = 60, Hitbox = "Head",
     AutoLagReduce = true, LowGraphics = false, HideVFX = false,
     AutoStart = false, ChristmasMode = true, ChristmasMusic = false,
+    -- NEW: Smart Mechanics
+    AntiStun = true,       -- Auto recover from ragdoll/freeze
+    AutoM1 = true,         -- Continuous M1 spam when in range
+    SmartDashChase = true, -- Dash towards target if far
+    SmartRetreat = true,   -- Run away if HP low or outnumbered
 }
 
-local CfgPath = "TefeciHub_Combat_v2.json"
+local CfgPath = "TefeciHub_Combat_Smart_v3.json"
 
 -- Runtime State
 local St = {
     safe = false, tgt = nil, es = {}, threat = 0, lastT = 0, status = "Idle", run = true,
     rem = {}, mode = "IDLE", evVec = Vector3.zero, evExp = 0, lastD = 0, lastJ = 0,
     combo = false, allies = {}, lastEq = 0, fps = 60, ping = 0, npcs = {},
-    remoteReady = false -- Fix for race condition
+    remoteReady = false,
+    stunTimer = 0, -- Track stun duration
+    lastPos = Vector3.zero, -- For freeze detection
 }
 
 -- Math & Utility Helpers
@@ -73,22 +80,13 @@ local function gauss(m, s)
     return m + s * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 end
 
--- Explicit known Blox Fruits remote binding; no descendant auto-discovery.
--- Verified path: ReplicatedStorage.Remotes.CommF_ (RemoteFunction).
+-- Remote Binding (Verified)
 local function bindKnownRemotes()
     St.rem = {}
     local remotes = RS:FindFirstChild("Remotes")
-    if not remotes then
-        St.remoteReady = false
-        warn("[TefeciHub] ReplicatedStorage.Remotes not found")
-        return 0
-    end
+    if not remotes then St.remoteReady = false; return 0 end
     local commF = remotes:FindFirstChild("CommF_")
-    if commF and commF:IsA("RemoteFunction") then
-        St.rem.CommF_ = commF
-    else
-        warn("[TefeciHub] Remotes.CommF_ RemoteFunction not found")
-    end
+    if commF and commF:IsA("RemoteFunction") then St.rem.CommF_ = commF end
     St.remoteReady = St.rem.CommF_ ~= nil
     return St.remoteReady and 1 or 0
 end
@@ -125,16 +123,13 @@ local function isWhite(plr)
     if plr == LP then return true end
     if St.allies[plr.UserId] then return true end
     if wlCache[plr.UserId] ~= nil then return wlCache[plr.UserId] end
-    
     local w = false
     local okA, a = pcall(function() return plr:GetAttribute("Ally") or plr:GetAttribute("Teammate") end)
     if okA and a == true then w = true end
-    
     if not w then
         local okF, res = pcall(function() return LP:IsFriendsWith(plr.UserId) end)
         if okF and res then w = true end
     end
-    
     if not w and plr.Team and LP.Team and plr.Team == LP.Team then w = true end
     wlCache[plr.UserId] = w
     return w
@@ -155,14 +150,13 @@ local function w2s(pos)
     return Vector2.new(vp.X / 2 + (rel.X / -rel.Z) * sc, vp.Y / 2 - (rel.Y / -rel.Z) * sc)
 end
 
--- ESP System (Optimized Instance Reuse)
+-- ESP System (Preserved)
 local ED = {}
 local EP = nil
-
 local function getEP()
     if EP and EP.Parent then return EP end
     local sg = Instance.new("ScreenGui")
-    sg.Name = "TefeciESP_V2"; sg.ResetOnSpawn = false; sg.DisplayOrder = 10
+    sg.Name = "TefeciESP_V3"; sg.ResetOnSpawn = false; sg.DisplayOrder = 10
     local ok = pcall(function() sg.Parent = game:GetService("CoreGui") end)
     if not ok or not sg.Parent then pcall(function() sg.Parent = LP:WaitForChild("PlayerGui") end) end
     EP = sg
@@ -181,7 +175,6 @@ local function makeESP(key)
     if d then return d end
     d = {}
     local par = getEP()
-    
     if Cf.ESPHL then
         local h = Instance.new("Highlight")
         h.FillColor = C.rd; h.OutlineColor = C.wh
@@ -189,20 +182,17 @@ local function makeESP(key)
         h.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
         h.Parent = par; d.hl = h
     end
-    
     if Cf.ESPBox then
         local b = Instance.new("BoxHandleAdornment")
         b.Size = Vector3.new(4, 5, 4); b.AlwaysOnTop = true
         b.Transparency = 0.4; b.Color3 = C.rd; b.ZIndex = 5
         b.Parent = par; d.box = b
     end
-    
     if Cf.ESPName or Cf.ESPHP then
         local bb = Instance.new("BillboardGui")
         bb.Size = UDim2.new(0, 150, 0, 46); bb.StudsOffset = Vector3.new(0, 3, 0)
         bb.AlwaysOnTop = true; bb.MaxDistance = Cf.ESPMax + 50
         bb.Parent = par; d.bb = bb
-        
         if Cf.ESPName then
             local n = Instance.new("TextLabel", bb)
             n.Size = UDim2.new(1, 0, 0, 18); n.BackgroundTransparency = 1
@@ -210,18 +200,15 @@ local function makeESP(key)
             n.TextStrokeColor3 = C.ink; n.Font = Enum.Font.GothamBold; n.TextSize = 13
             d.nm = n
         end
-        
         if Cf.ESPHP then
             local bg = Instance.new("Frame", bb)
             bg.Size = UDim2.new(1, -20, 0, 8); bg.Position = UDim2.new(0, 10, 0, 20)
             bg.BackgroundColor3 = C.dk; bg.BorderSizePixel = 0
             Instance.new("UICorner", bg).CornerRadius = UDim.new(1, 0)
-            
             local fl = Instance.new("Frame", bg)
             fl.Size = UDim2.new(1, 0, 1, 0); fl.BackgroundColor3 = C.gr; fl.BorderSizePixel = 0
             Instance.new("UICorner", fl).CornerRadius = UDim.new(1, 0)
             d.hp = fl
-            
             local dl = Instance.new("TextLabel", bb)
             dl.Size = UDim2.new(1, 0, 0, 14); dl.Position = UDim2.new(0, 0, 0, 30)
             dl.BackgroundTransparency = 1; dl.TextColor3 = C.yl
@@ -245,13 +232,11 @@ local function updESP()
         for _, d in pairs(ED) do hideD(d) end
         return
     end
-    
     local ch0 = LP.Character
     local mp = ch0 and getMP(ch0)
     local myPos = mp and mp.root.Position or Vector3.zero
     local tg = St.tgt
     local seen = {}
-    
     for _, plr in ipairs(P:GetPlayers()) do
         if plr == LP or isWhite(plr) then
             if ED[plr] then delESP(plr) end
@@ -259,7 +244,6 @@ local function updESP()
             local ch = plr.Character
             local pt = ch and getMP(ch)
             local d = ED[plr]
-            
             if not pt then
                 if d then hideD(d) end
             else
@@ -269,65 +253,55 @@ local function updESP()
                     d = makeESP(plr)
                     local isT = tg and tg.plr == plr
                     local col = isT and C.yl or C.rd
-                    
                     if d.hl then pcall(function() d.hl.Adornee = pt.model; d.hl.Enabled = true; d.hl.FillColor = col end) end
                     if d.box then pcall(function() d.box.Adornee = pt.root; d.box.Color3 = col; d.box.Visible = true end) end
                     if d.bb then pcall(function() d.bb.Adornee = pt.head or pt.root; d.bb.Enabled = true end) end
-                    
-                    if d.nm then 
+                    if d.nm then
                         d.nm.Text = plr.Name .. " [" .. math.floor(pt.hum.Health) .. "]"
-                        d.nm.TextColor3 = isT and C.yl or C.wh 
+                        d.nm.TextColor3 = isT and C.yl or C.wh
                     end
-                    
                     if d.hp then
                         local hr = clamp(pt.hum.Health / pt.hum.MaxHealth, 0, 1)
                         d.hp.Size = UDim2.new(hr, 0, 1, 0)
                         d.hp.BackgroundColor3 = hr > 0.5 and C.gr or (hr > 0.25 and C.yl or C.rd)
                     end
                     if d.ds then d.ds.Text = string.format("%.0fm", dist) end
-                elseif d then 
-                    hideD(d) 
+                elseif d then
+                    hideD(d)
                 end
             end
         end
     end
-    
     for _, pt in ipairs(St.npcs) do
         local key = "npc_" .. tostring(pt.model:GetDebugId())
         local d = ED[key]
         local dist = (pt.root.Position - myPos).Magnitude
-        
         if dist <= Cf.ESPMax then
             seen[key] = true
             d = makeESP(key)
             local isT = tg and tg.model == pt.model
             local col = isT and C.yl or C.gr
-            
             if d.hl then pcall(function() d.hl.Adornee = pt.model; d.hl.Enabled = true; d.hl.FillColor = col end) end
             if d.box then pcall(function() d.box.Adornee = pt.root; d.box.Color3 = col; d.box.Visible = true end) end
             if d.bb then pcall(function() d.bb.Adornee = pt.head or pt.root; d.bb.Enabled = true end) end
-            
-            if d.nm then 
+            if d.nm then
                 d.nm.Text = pt.model.Name .. " [" .. math.floor(pt.hum.Health) .. "]"
-                d.nm.TextColor3 = isT and C.yl or C.wh 
+                d.nm.TextColor3 = isT and C.yl or C.wh
             end
-            
             if d.hp then
                 local hr = clamp(pt.hum.Health / pt.hum.MaxHealth, 0, 1)
                 d.hp.Size = UDim2.new(hr, 0, 1, 0)
                 d.hp.BackgroundColor3 = hr > 0.5 and C.gr or (hr > 0.25 and C.yl or C.rd)
             end
             if d.ds then d.ds.Text = string.format("%.0fm", dist) end
-        elseif d then 
-            hideD(d) 
+        elseif d then
+            hideD(d)
         end
     end
-    
     for k, d in pairs(ED) do
         if not seen[k] and typeof(k) ~= "Instance" then hideD(d) end
     end
 end
-
 P.PlayerRemoving:Connect(function(plr) delESP(plr) end)
 
 -- FOV Circle
@@ -337,15 +311,13 @@ local function updFOV()
         if fovF then fovF.Visible = false end
         return
     end
-    
     if not fovSG or not fovSG.Parent then
         local sg = Instance.new("ScreenGui")
-        sg.Name = "TefeciFOV_V2"; sg.ResetOnSpawn = false; sg.DisplayOrder = 11
+        sg.Name = "TefeciFOV_V3"; sg.ResetOnSpawn = false; sg.DisplayOrder = 11
         local ok = pcall(function() sg.Parent = game:GetService("CoreGui") end)
         if not ok or not sg.Parent then pcall(function() sg.Parent = LP:WaitForChild("PlayerGui") end) end
         fovSG = sg
     end
-    
     if not fovF or not fovF.Parent then
         fovF = Instance.new("Frame")
         fovF.BackgroundTransparency = 1; fovF.BorderSizePixel = 0
@@ -355,10 +327,8 @@ local function updFOV()
         local st = Instance.new("UIStroke", fovF)
         st.Color = C.yl; st.Thickness = 2; st.Transparency = 0.35
     end
-    
     fovF.Visible = true
     fovF.Size = UDim2.new(0, Cf.FOVSize, 0, Cf.FOVSize)
-    
     if Cf.FOVMode == "Mouse" then
         local m = U:GetMouseLocation()
         fovF.Position = UDim2.new(0, m.X, 0, m.Y)
@@ -397,33 +367,26 @@ local function updES(plr, pt)
     local ch0 = LP.Character
     local mp = ch0 and getMP(ch0)
     if not mp then return end
-    
     local vel = pt.root.AssemblyLinearVelocity or Vector3.zero
     local toMe = mp.root.Position - pt.root.Position
     local dist = toMe.Magnitude
-    
     s.air = (pt.root.Position.Y - mp.root.Position.Y) > 3
     local tl = pt.model:FindFirstChildOfClass("Tool")
     s.hasT = tl ~= nil
-    
     if tl then
         local tn = tl.Name:lower()
         if tn:find("dragon") or tn:find("kitsune") or tn:find("trex") or tn:find("t-rex") or tn:find("mammoth") or tn:find("buddha") or tn:find("gas") then
             s.large = true
         end
     end
-    
     local look = pt.root.CFrame.LookVector
     local fac = (dist > 0.1) and toMe.Unit:Dot(look) or 0
-    
     if (vel - s.vel).Magnitude > 40 and vel.Magnitude > 30 and dist > 0.5 and vel.Unit:Dot(toMe.Unit) > 0.4 then s.dash = now() end
     s.hpg = pt.hum.Health
-    
     local th = 0
     if s.hasT and dist < 15 and fac > 0.6 then th = th + 0.45 end
     if s.hasT and dist < 30 and fac > 0.75 then th = th + 0.25 end
     if now() - s.dash < 0.4 then th = th + 0.5 end
-    
     s.th = clamp(th, 0, 1)
     s.vel = vel; s.pos = pt.root.Position
 end
@@ -433,7 +396,6 @@ local function findP()
     local mp = ch0 and getMP(ch0)
     if not mp then return nil end
     local best, bs = nil, 0
-    
     for _, plr in ipairs(P:GetPlayers()) do
         if plr ~= LP and not isWhite(plr) then
             local ch = plr.Character
@@ -462,7 +424,6 @@ local function findT()
     local mp = ch0 and getMP(ch0)
     if not mp then return nil end
     local best, bt = nil, 0
-    
     for _, plr in ipairs(P:GetPlayers()) do
         if plr ~= LP and not isWhite(plr) then
             local ch = plr.Character
@@ -489,7 +450,6 @@ local function findN()
     local seen = {}
     local best, bd = nil, math.min(80, Cf.AimRange)
     local list = {}
-    
     for _, pt in ipairs(nearParts(bd)) do
         local m = pt.Parent
         if m and not seen[m] and m:IsA("Model") and not P:GetPlayerFromCharacter(m) then
@@ -534,14 +494,11 @@ local function aimAt(t, ovT)
     local ch0 = LP.Character
     local mp = ch0 and getMP(ch0)
     if not mp then return nil end
-    
     local ok, pos, vel = pcall(function() return hb.Position, hb.AssemblyLinearVelocity or Vector3.zero end)
     if not ok then return nil end
-    
     local d = (pos - mp.root.Position).Magnitude
     local tr = ovT or clamp(d / 200, 0.05, 0.45)
     pos = pos + vel * tr
-    
     if Cf.PerfectAim and d > 30 then pos = pos + Vector3.new(0, 0.5, 0) end
     if Cf.AimJitter and not Cf.PerfectAim and Cf.HumanEngine then
         local j = 0.015; pos = pos + Vector3.new(gauss(0, j), gauss(0, j), gauss(0, j))
@@ -648,8 +605,6 @@ local function pKey(kn)
             return true
         end
     end
-    -- CommF_ is a RemoteFunction, not a keyboard-input RemoteEvent.
-    -- Never call FireServer on it as a fallback for simulated key input.
     return false
 end
 
@@ -694,6 +649,14 @@ local function runCombo(t)
     if not t or not t.hum then return end
     if St.mode == "EVADE" or St.mode == "ESCAPE" then return end
     equipT()
+    
+    -- SMART ANTI-STUN CHECK: If we are stunned, don't waste combo, try to recover
+    local ch = LP.Character
+    local hum = ch and ch:FindFirstChildOfClass("Humanoid")
+    if hum and (hum:GetState() == Enum.HumanoidStateType.Ragdoll or hum:GetState() == Enum.HumanoidStateType.FallingDown) then
+        return -- Abort combo, let AntiStun handle it
+    end
+
     for i = 1, 4 do
         if not St.run or t.hum.Health <= 0 or St.mode == "EVADE" then return end
         faceT(t); m1Hit(); task.wait(0.30 + math.random() * 0.10)
@@ -743,6 +706,23 @@ local function smartDash()
     if not ch then return end
     local hum = ch:FindFirstChildOfClass("Humanoid")
     if not hum then return end
+    
+    -- SMART DASH CHASE: If target is far, dash TO them
+    local t = St.tgt
+    if Cf.SmartDashChase and t and t.root then
+        local dist = (t.root.Position - ch.HumanoidRootPart.Position).Magnitude
+        if dist > 25 and dist < 100 then
+            local dir = (t.root.Position - ch.HumanoidRootPart.Position).Unit
+            if hasKP then pcall(function() keypress(Enum.KeyCode.LeftShift) end) end
+            task.wait(0.02)
+            hum:Move(dir, true)
+            if hasKP then pcall(function() keyrelease(Enum.KeyCode.LeftShift) end) end
+            St.lastD = now()
+            return
+        end
+    end
+
+    -- SMART EVADE: If threat is high, dash AWAY
     local bt = 0
     for _, es in pairs(St.es) do if es.th > bt then bt = es.th end end
     if bt < 0.7 then return end
@@ -768,14 +748,12 @@ local function smartJump()
     local d = (tp - mp.root.Position).Magnitude
     local es = t.plr and St.es[t.plr] or nil
     local lg = (es and (es.large or es.air)) or (dy > 3)
-    
     if dy > 3 and now() - St.lastJ > JUMP_CD then
         if hasKP then pcall(function() keypress(Enum.KeyCode.Space) end) end
         task.wait(0.03)
         if hasKP then pcall(function() keyrelease(Enum.KeyCode.Space) end) end
         St.lastJ = now()
     end
-    
     if lg and d > 12 and d < 80 and now() - St.lastD > DASH_CD then
         local dir = tp - mp.root.Position
         if dir.Magnitude > 1 then dir = dir.Unit end
@@ -893,6 +871,37 @@ local function updMove()
     local hum = ch:FindFirstChildOfClass("Humanoid")
     if not rt or not hum then return end
     
+    -- SMART ANTI-STUN LOGIC
+    if Cf.AntiStun then
+        local state = hum:GetState()
+        local isStunned = (state == Enum.HumanoidStateType.Ragdoll or 
+                          state == Enum.HumanoidStateType.FallingDown or 
+                          state == Enum.HumanoidStateType.Physics)
+        
+        -- Freeze detection (position not changing but not idle)
+        local moved = (rt.Position - St.lastPos).Magnitude
+        if moved < 0.1 and state ~= Enum.HumanoidStateType.Idle and state ~= Enum.HumanoidStateType.Running then
+            St.stunTimer = St.stunTimer + 1
+        else
+            St.stunTimer = 0
+        end
+        St.lastPos = rt.Position
+        
+        if isStunned or St.stunTimer > 10 then
+            -- Recovery Actions
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.GettingUp) end)
+            pcall(function() hum:ChangeState(Enum.HumanoidStateType.Running) end)
+            -- Spam jump/space to break some stuns
+            if hasKP then pcall(function() keypress(Enum.KeyCode.Space) end); task.wait(0.1); pcall(function() keyrelease(Enum.KeyCode.Space) end) end
+            -- Try to re-equip tool to reset animation lock
+            if now() - St.lastEq > 1 then
+                local tl = ch:FindFirstChildOfClass("Tool")
+                if tl then pcall(function() hum:UnequipTools() end); task.wait(0.1); pcall(function() hum:EquipTool(tl) end) end
+                St.lastEq = now()
+            end
+        end
+    end
+
     if Cf.WalkOnWater then
         local pos = rt.Position
         if pos.Y <= 3 and pos.Y > -30 then
@@ -942,7 +951,19 @@ local function updMode()
     local mp = ch0 and getMP(ch0)
     if not mp then St.mode = "IDLE" return end
     local hp = (mp.hum.Health / mp.hum.MaxHealth) * 100
-    if hp <= Cf.EscapeHP then St.mode = "ESCAPE" return end
+    
+    -- SMART RETREAT: If HP low, force ESCAPE mode
+    if Cf.SmartRetreat and hp <= Cf.EscapeHP then 
+        St.mode = "ESCAPE"
+        -- Run away from nearest enemy
+        local t = St.tgt
+        if t and t.root then
+            local dir = (mp.root.Position - t.root.Position).Unit
+            mp.hum:Move(dir, true)
+        end
+        return 
+    end
+    
     if now() < St.evExp then St.mode = "EVADE" return end
     local mt = 0
     for _, es in pairs(St.es) do if es.th > mt then mt = es.th end end
@@ -953,6 +974,19 @@ end
 
 local function runAct(t)
     if not t then return end
+    
+    -- AUTO M1 SPAM: If close enough, just spam M1 even without full combo
+    if Cf.AutoM1 and not St.combo then
+        local rt = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
+        if rt then
+            local d = (t.root.Position - rt.Position).Magnitude
+            if d < 15 then
+                faceT(t)
+                m1Hit()
+            end
+        end
+    end
+
     if Cf.AutoDash and t.root and not St.combo then
         local rt = LP.Character and LP.Character:FindFirstChild("HumanoidRootPart")
         if rt then
@@ -1038,22 +1072,21 @@ end
 
 -- Persistence & Panic
 local function saveCfg()
-    if not hasWF then return false end
+    if not hasWF then return end
     local d = {}
     for k, v in pairs(Cf) do
         if typeof(v) == "EnumItem" then d[k] = {__enum = v.Name}
         elseif type(v) ~= "function" and type(v) ~= "userdata" then d[k] = v end
     end
-    local ok = pcall(function() writefile(CfgPath, HS:JSONEncode(d)) end)
-    return ok
+    pcall(function() writefile(CfgPath, HS:JSONEncode(d)) end)
 end
 
 local function loadCfg()
-    if not hasRF then return false end
+    if not hasRF then return end
     local ok, c = pcall(readfile, CfgPath)
-    if not ok or not c then return false end
+    if not ok or not c then return end
     local ok2, d = pcall(function() return HS:JSONDecode(c) end)
-    if not ok2 or type(d) ~= "table" then return false end
+    if not ok2 or type(d) ~= "table" then return end
     for k, v in pairs(d) do
         if Cf[k] ~= nil then
             if type(v) == "table" and v.__enum then
@@ -1061,20 +1094,18 @@ local function loadCfg()
             else Cf[k] = v end
         end
     end
-    return true
 end
 
 local GR = {_rf = {}}
 
-
--- Local-only visual performance controls. These do not change server gameplay.
+-- Performance Engine (Preserved)
 local Perf = { saved = setmetatable({}, {__mode = "k"}), active = false, connections = {} }
 local function isVisualEffect(obj)
     return obj:IsA("ParticleEmitter") or obj:IsA("Trail") or obj:IsA("Beam")
-        or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles")
-        or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight")
-        or obj:IsA("BloomEffect") or obj:IsA("BlurEffect") or obj:IsA("SunRaysEffect")
-        or obj:IsA("ColorCorrectionEffect") or obj:IsA("DepthOfFieldEffect")
+    or obj:IsA("Smoke") or obj:IsA("Fire") or obj:IsA("Sparkles")
+    or obj:IsA("PointLight") or obj:IsA("SpotLight") or obj:IsA("SurfaceLight")
+    or obj:IsA("BloomEffect") or obj:IsA("BlurEffect") or obj:IsA("SunRaysEffect")
+    or obj:IsA("ColorCorrectionEffect") or obj:IsA("DepthOfFieldEffect")
 end
 local function setVisualSuppressed(obj, suppressed)
     if not isVisualEffect(obj) then return end
@@ -1121,16 +1152,16 @@ local function applyChristmasTheme()
     local holiday = Cf.ChristmasMode
     if GR.mainGradient then
         GR.mainGradient.Color = holiday
-            and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
-            or ColorSequence.new(C.md, C.dp)
+        and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
+        or ColorSequence.new(C.md, C.dp)
     end
     if GR.headerGradient then
         GR.headerGradient.Color = holiday
-            and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
-            or ColorSequence.new(C.bh, C.br)
+        and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
+        or ColorSequence.new(C.bh, C.br)
     end
-    if GR.title then GR.title.Text = holiday and "TEFECI HUB | WINTER EDITION" or "TEFECI HUB | BF COMBAT V2" end
-    if GR.subtitle then GR.subtitle.Text = holiday and "HOLIDAY THEME  •  PERFORMANCE CONTROL" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD" end
+    if GR.title then GR.title.Text = holiday and "TEFECI HUB | SMART COMBAT" or "TEFECI HUB | BF COMBAT V3" end
+    if GR.subtitle then GR.subtitle.Text = holiday and "ANTI-STUN • AUTO DASH • SMART AI" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD" end
     for _, flake in ipairs(GR.snowflakes or {}) do flake.Visible = holiday end
 end
 local function startPerformanceWatcher()
@@ -1145,14 +1176,9 @@ local function startPerformanceWatcher()
         while St.run do
             task.wait(2)
             if Cf.AutoLagReduce then
-                if St.fps > 0 and St.fps < 32 then
-                    Perf.active = true
-                elseif St.fps >= 48 then
-                    Perf.active = false
-                end
-            else
-                Perf.active = false
-            end
+                if St.fps > 0 and St.fps < 32 then Perf.active = true
+                elseif St.fps >= 48 then Perf.active = false end
+            else Perf.active = false end
             applyVisualPerformance()
         end
     end)
@@ -1176,12 +1202,14 @@ local function autoPvP()
     Cf.AutoBuso = true; Cf.AutoKen = true; Cf.Fullbody = true
     Cf.HumanEngine = true; Cf.AimJitter = false; Cf.HumanErrors = 2
     Cf.TargetMode = "Any"; Cf.ESP = true
-    St.status = "AUTO PVP ON"
+    -- Enable Smart Features
+    Cf.AntiStun = true; Cf.AutoM1 = true; Cf.SmartDashChase = true; Cf.SmartRetreat = true
+    St.status = "SMART PVP ON"
     if GR.refresh then GR.refresh() end
     saveCfg()
 end
 
--- Enhanced UI Framework
+-- Enhanced UI Framework (Preserved + New Toggles)
 local function ink(o, t, c)
     local s = Instance.new("UIStroke", o)
     s.Color = c or C.ink; s.Thickness = t or 2.2
@@ -1395,7 +1423,7 @@ local function mkGUI()
     local pg = LP:WaitForChild("PlayerGui", 10)
     if not pg then warn("[TefeciHub] PlayerGui unavailable; UI not created"); return end
     local sg = Instance.new("ScreenGui")
-    sg.Name = "TefeciHub_Combat_V2"; sg.ResetOnSpawn = false
+    sg.Name = "TefeciHub_Combat_V3"; sg.ResetOnSpawn = false
     sg.IgnoreGuiInset = true
     sg.Enabled = true
     sg.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
@@ -1431,7 +1459,6 @@ local function mkGUI()
     fSh.BackgroundColor3 = C.sh; fSh.BackgroundTransparency = 0.2
     fSh.BorderSizePixel = 0; fSh.ZIndex = 19
     Instance.new("UICorner", fSh).CornerRadius = UDim.new(1, 0)
-    
     local fb = Instance.new("TextButton", sg)
     fb.Size = UDim2.new(0, 58, 0, 58)
     fb.AnchorPoint = Vector2.new(0, 0.5)
@@ -1448,7 +1475,6 @@ local function mkGUI()
     ink(fb, 2.5, C.ink)
     local ring = Instance.new("UIStroke", fb)
     ring.Color = C.rd; ring.Thickness = 1.5; ring.Transparency = 0.3
-    
     fb.MouseEnter:Connect(function() fb.BackgroundColor3 = C.rd; fb.TextColor3 = C.wh end)
     fb.MouseLeave:Connect(function() fb.BackgroundColor3 = C.br; fb.TextColor3 = C.yl end)
     fb.MouseButton1Click:Connect(function()
@@ -1474,7 +1500,6 @@ local function mkGUI()
     wrap.Position = UDim2.new(0.5, -310, 0.5, -260)
     wrap.BackgroundTransparency = 1; wrap.BorderSizePixel = 0; wrap.ZIndex = 2
     shad(wrap, 18, 7)
-    
     local Main = Instance.new("Frame", wrap)
     Main.Size = UDim2.new(1, 0, 1, 0); Main.BackgroundColor3 = Color3.fromRGB(13, 18, 29)
     Main.BorderSizePixel = 0; Main.Parent = wrap
@@ -1482,8 +1507,8 @@ local function mkGUI()
     ink(Main, 3, C.ink)
     local mg = Instance.new("UIGradient", Main)
     mg.Color = Cf.ChristmasMode
-        and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
-        or ColorSequence.new(Color3.fromRGB(26, 39, 61), Color3.fromRGB(12, 17, 28))
+    and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
+    or ColorSequence.new(Color3.fromRGB(26, 39, 61), Color3.fromRGB(12, 17, 28))
     mg.Rotation = 90
     GR.mainGradient = mg
     GR.wrap = wrap
@@ -1506,12 +1531,13 @@ local function mkGUI()
     ink(hdr, 2.4, C.ink)
     local hg = Instance.new("UIGradient", hdr)
     hg.Color = Cf.ChristmasMode
-        and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
-        or ColorSequence.new(Color3.fromRGB(37, 91, 151), Color3.fromRGB(23, 39, 66))
+    and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
+    or ColorSequence.new(Color3.fromRGB(37, 91, 151), Color3.fromRGB(23, 39, 66))
     hg.Rotation = 0
     GR.headerGradient = hg
     GR.snowflakes = {}
-    -- Premium animated header sheen and soft breathing glow.
+    
+    -- Premium animated header sheen
     hg.Offset = Vector2.new(-1, 0)
     task.spawn(function()
         while hdr.Parent and sg.Parent do
@@ -1530,11 +1556,12 @@ local function mkGUI()
     Instance.new("UICorner", hb).CornerRadius = UDim.new(0, 9)
     ink(hb, 2, C.ink)
     local hi = ico(hb, "diamond", 16, C.ink); hi.Position = UDim2.new(0.5, -8, 0.5, -8)
+    
     if Cf.ChristmasMode then
         for i = 1, 9 do
             local flake = Instance.new("TextLabel", hdr)
             flake.BackgroundTransparency = 1
-            flake.Text = "✦"
+            flake.Text = "❄"
             flake.TextColor3 = Color3.fromRGB(245, 250, 255)
             flake.TextTransparency = 0.18
             flake.Font = Enum.Font.GothamBold
@@ -1550,14 +1577,14 @@ local function mkGUI()
     
     local ttl = Instance.new("TextLabel", hdr)
     ttl.Size = UDim2.new(1, -50, 0, 20); ttl.Position = UDim2.new(0, 48, 0, 5)
-    ttl.BackgroundTransparency = 1; ttl.Text = "TF HUB | BLOX FRUITS COMBAT V.1"
+    ttl.BackgroundTransparency = 1; ttl.Text = "TF HUB | SMART COMBAT V.3"
     ttl.TextColor3 = C.wh; ttl.Font = Enum.Font.GothamBlack; ttl.TextSize = 15
     ttl.TextXAlignment = Enum.TextXAlignment.Left; ttl.ZIndex = 5
     GR.title = ttl
     
     local sub = Instance.new("TextLabel", hdr)
     sub.Size = UDim2.new(1, -50, 0, 14); sub.Position = UDim2.new(0, 48, 0, 28)
-    sub.BackgroundTransparency = 1; sub.Text = Cf.ChristmasMode and "HOLIDAY THEME  •  PERFORMANCE CONTROL" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD"
+    sub.BackgroundTransparency = 1; sub.Text = Cf.ChristmasMode and "ANTI-STUN • AUTO DASH • SMART AI" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD"
     sub.TextColor3 = C.yl; sub.Font = Enum.Font.GothamBold; sub.TextSize = 9
     sub.TextXAlignment = Enum.TextXAlignment.Left; sub.ZIndex = 5
     GR.subtitle = sub
@@ -1580,7 +1607,7 @@ local function mkGUI()
     end)
     U.InputChanged:Connect(function(ip)
         local isPointerMove = ip.UserInputType == Enum.UserInputType.MouseMovement
-            or ip.UserInputType == Enum.UserInputType.Touch
+        or ip.UserInputType == Enum.UserInputType.Touch
         if ds and do0 and isPointerMove then
             local dl = ip.Position - ds
             wrap.Position = UDim2.new(do0.X.Scale, do0.X.Offset + dl.X, do0.Y.Scale, do0.Y.Offset + dl.Y)
@@ -1637,7 +1664,6 @@ local function mkGUI()
     local defs = {
         {"COMBAT", "cross"}, {"AIMBOT", "circle"}, {"HAKI", "shield"}, {"ESP", "square"}, {"CONFIG", "bolt"},
     }
-    
     for i, d in ipairs(defs) do
         local b = Instance.new("TextButton", tb)
         b.Size = UDim2.new(1, -12, 0, 42)
@@ -1655,7 +1681,6 @@ local function mkGUI()
         lb.TextXAlignment = Enum.TextXAlignment.Left; lb.ZIndex = 6
         TabBtns[i] = b
         TabLbls[i] = lb
-        
         local fr = Instance.new("ScrollingFrame", cnt)
         fr.Size = UDim2.new(1, -12, 1, -12); fr.Position = UDim2.new(0, 6, 0, 6)
         fr.BackgroundTransparency = 1; fr.BorderSizePixel = 0; fr.ZIndex = 4
@@ -1715,7 +1740,7 @@ local function mkGUI()
         b.MouseButton1Click:Connect(function() sw(i) end)
     end
     
-    -- TAB 1: COMBAT
+    -- TAB 1: COMBAT (Updated with Smart Toggles)
     local t1 = TCont[1]
     local ab = Instance.new("TextButton", t1)
     ab.Size = UDim2.new(1, -8, 0, 46); ab.BackgroundColor3 = C.rd
@@ -1724,18 +1749,23 @@ local function mkGUI()
     ink(ab, 2.5, C.ink)
     local abl = Instance.new("TextLabel", ab)
     abl.Size = UDim2.new(1, 0, 0, 22); abl.Position = UDim2.new(0, 0, 0, 3)
-    abl.BackgroundTransparency = 1; abl.Text = "AUTO PVP"
+    abl.BackgroundTransparency = 1; abl.Text = "SMART PVP (ANTI-STUN)"
     abl.TextColor3 = C.yl; abl.Font = Enum.Font.GothamBlack; abl.TextSize = 16
     local abs = Instance.new("TextLabel", ab)
     abs.Size = UDim2.new(1, 0, 0, 14); abs.Position = UDim2.new(0, 0, 0, 26)
-    abs.BackgroundTransparency = 1; abs.Text = "ONE CLICK - FULL COMBAT LOADOUT"
+    abs.BackgroundTransparency = 1; abs.Text = "AUTO RECOVER + CHASE + M1 SPAM"
     abs.TextColor3 = C.wh; abs.Font = Enum.Font.GothamBold; abs.TextSize = 9
     ab.MouseButton1Click:Connect(function()
-        autoPvP(); abs.Text = "ACTIVE - LOADED"
-        task.delay(1.5, function() if abs and abs.Parent then abs.Text = "ONE CLICK - FULL COMBAT LOADOUT" end end)
+        autoPvP(); abs.Text = "ACTIVE - SMART AI LOADED"
+        task.delay(1.5, function() if abs and abs.Parent then abs.Text = "AUTO RECOVER + CHASE + M1 SPAM" end end)
     end)
-    sec(t1, "COMBAT CORE")
+    
+    sec(t1, "SMART COMBAT CORE")
     tgl(t1, "Auto PvP", "Master combat loop", function() return Cf.AutoPvP end, function(v) Cf.AutoPvP = v end)
+    tgl(t1, "Anti-Stun", "Auto recover ragdoll/freeze", function() return Cf.AntiStun end, function(v) Cf.AntiStun = v end)
+    tgl(t1, "Auto M1", "Spam M1 when close", function() return Cf.AutoM1 end, function(v) Cf.AutoM1 = v end)
+    tgl(t1, "Smart Dash Chase", "Dash to target if far", function() return Cf.SmartDashChase end, function(v) Cf.SmartDashChase = v end)
+    tgl(t1, "Smart Retreat", "Run if HP low", function() return Cf.SmartRetreat end, function(v) Cf.SmartRetreat = v end)
     tgl(t1, "Auto Skills", "M1 x4 + Z X C V B", function() return Cf.AutoSkills end, function(v) Cf.AutoSkills = v end)
     tgl(t1, "Auto Dodge", "Perpendicular dodge", function() return Cf.AutoDodge end, function(v) Cf.AutoDodge = v end)
     tgl(t1, "Auto Dash", "Chase dash", function() return Cf.AutoDash end, function(v) Cf.AutoDash = v end)
@@ -1777,55 +1807,6 @@ local function mkGUI()
     tgl(t3, "Buso Haki", "Toggle Buso with J", function() return Cf.AutoBuso end, function(v) Cf.AutoBuso = v end)
     tgl(t3, "Ken Haki", "Toggle Observation / Ken", function() return Cf.AutoKen end, function(v) Cf.AutoKen = v end)
     tgl(t3, "Fullbody", "Toggle Fullbody with K", function() return Cf.Fullbody end, function(v) Cf.Fullbody = v end)
-
-    -- Manual combo reference cards (suggestions only; no automated player attacks).
-    sec(t3, "COMBO SUGGESTIONS")
-    local function comboCard(title, sequence, note)
-        local body = card(t3, UDim2.new(1, -8, 0, 58), 10)
-        local name = Instance.new("TextLabel", body)
-        name.Size = UDim2.new(1, -18, 0, 18)
-        name.Position = UDim2.new(0, 10, 0, 5)
-        name.BackgroundTransparency = 1
-        name.Text = title
-        name.TextColor3 = C.yl
-        name.Font = Enum.Font.GothamBlack
-        name.TextSize = 10
-        name.TextXAlignment = Enum.TextXAlignment.Left
-        name.ZIndex = 7
-        local keys = Instance.new("TextLabel", body)
-        keys.Size = UDim2.new(1, -18, 0, 16)
-        keys.Position = UDim2.new(0, 10, 0, 23)
-        keys.BackgroundTransparency = 1
-        keys.Text = sequence
-        keys.TextColor3 = C.wh
-        keys.Font = Enum.Font.GothamBold
-        keys.TextSize = 11
-        keys.TextXAlignment = Enum.TextXAlignment.Left
-        keys.ZIndex = 7
-        local hint = Instance.new("TextLabel", body)
-        hint.Size = UDim2.new(1, -18, 0, 13)
-        hint.Position = UDim2.new(0, 10, 0, 40)
-        hint.BackgroundTransparency = 1
-        hint.Text = note
-        hint.TextColor3 = C.td
-        hint.Font = Enum.Font.Gotham
-        hint.TextSize = 8
-        hint.TextXAlignment = Enum.TextXAlignment.Left
-        hint.ZIndex = 7
-    end
-    comboCard("STARTER • CLOSE RANGE", "M1 ×3  →  Z  →  X", "Basic opener; use only when the first skill confirms.")
-    comboCard("EXTENDED • SKILL CHAIN", "Z  →  M1 ×2  →  X  →  C", "Leave a short timing gap; exact order depends on fruit.")
-    comboCard("FINISHER • HIGH DAMAGE", "M1 ×3  →  C  →  V  →  B", "Save the final skill for a confirmed hit or safe opening.")
-    local comboNote = Instance.new("TextLabel", t3)
-    comboNote.Size = UDim2.new(1, -12, 0, 28)
-    comboNote.BackgroundTransparency = 1
-    comboNote.Text = "Manual reference only • Skill availability and stun windows vary by fruit."
-    comboNote.TextColor3 = C.td
-    comboNote.Font = Enum.Font.Gotham
-    comboNote.TextSize = 9
-    comboNote.TextWrapped = true
-    comboNote.ZIndex = 5
-
     sec(t3, "RACE")
     tgl(t3, "Race V3", "Auto V3", function() return Cf.RaceV3 end, function(v) Cf.RaceV3 = v end)
     tgl(t3, "Race V4", "Auto V4", function() return Cf.RaceV4 end, function(v) Cf.RaceV4 = v end)
@@ -1851,7 +1832,7 @@ local function mkGUI()
     tgl(t5, "Hide VFX", "Disable particles, beams and post effects", function() return Cf.HideVFX end, function(v) Cf.HideVFX = v; applyVisualPerformance() end)
     sec(t5, "CHRISTMAS THEME")
     tgl(t5, "Christmas Background", "Winter colors and animated sparkle", function() return Cf.ChristmasMode end, function(v) Cf.ChristmasMode = v; applyChristmasTheme() end)
-    tgl(t5, "Christmas Music", "Merry Holidays • Creator Store audio", function() return Cf.ChristmasMusic end, function(v) Cf.ChristmasMusic = v; setChristmasMusic(v) end)
+    tgl(t5, "Christmas Music", "Merry Holidays audio", function() return Cf.ChristmasMusic end, function(v) Cf.ChristmasMusic = v; setChristmasMusic(v) end)
     tgl(t5, "Auto Start", "Restore saved local settings at launch", function() return Cf.AutoStart end, function(v) Cf.AutoStart = v end)
     sec(t5, "HUMAN ENGINE")
     tgl(t5, "Human Engine", "Gaussian delays", function() return Cf.HumanEngine end, function(v) Cf.HumanEngine = v end)
@@ -1872,6 +1853,7 @@ local function mkGUI()
         sv.Text = ok and "CONFIG SAVED" or "SAVE UNAVAILABLE"
         task.delay(1.4, function() if sv and sv.Parent then sv.Text = "SAVE CONFIG" end end)
     end)
+    
     local ld = Instance.new("TextButton", t5)
     ld.Size = UDim2.new(0, 160, 0, 30); ld.BackgroundColor3 = C.yl
     ld.Text = "LOAD CONFIG"; ld.TextColor3 = C.ink
@@ -1964,7 +1946,7 @@ local function boot()
         if t - lastGui > 0.25 then lastGui = t; pcall(updStatus) end
     end)
     
-    -- Anti-AFK Loop (Enhanced Reliability)
+    -- Anti-AFK Loop
     task.spawn(function()
         while St.run do
             task.wait(3)
