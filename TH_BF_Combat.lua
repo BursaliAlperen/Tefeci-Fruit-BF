@@ -1484,6 +1484,18 @@ local function mkGUI()
     hg.Rotation = 0
     GR.headerGradient = hg
     GR.snowflakes = {}
+    -- Premium animated header sheen and soft breathing glow.
+    hg.Offset = Vector2.new(-1, 0)
+    task.spawn(function()
+        while hdr.Parent and sg.Parent do
+            local sweep = TS:Create(hg, TweenInfo.new(3.2, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), {Offset = Vector2.new(1, 0)})
+            sweep:Play()
+            sweep.Completed:Wait()
+            if not hdr.Parent then break end
+            hg.Offset = Vector2.new(-1, 0)
+            task.wait(0.15)
+        end
+    end)
     
     local hb = Instance.new("Frame", hdr)
     hb.Size = UDim2.new(0, 32, 0, 32); hb.Position = UDim2.new(0, 8, 0.5, -16)
@@ -1511,7 +1523,7 @@ local function mkGUI()
     
     local ttl = Instance.new("TextLabel", hdr)
     ttl.Size = UDim2.new(1, -50, 0, 20); ttl.Position = UDim2.new(0, 48, 0, 5)
-    ttl.BackgroundTransparency = 1; ttl.Text = Cf.ChristmasMode and "TEFECI HUB | WINTER EDITION" or "TEFECI HUB | BF COMBAT V2"
+    ttl.BackgroundTransparency = 1; ttl.Text = "TF HUB | BLOX FRUITS COMBAT V.1"
     ttl.TextColor3 = C.wh; ttl.Font = Enum.Font.GothamBlack; ttl.TextSize = 15
     ttl.TextXAlignment = Enum.TextXAlignment.Left; ttl.ZIndex = 5
     GR.title = ttl
@@ -1628,7 +1640,22 @@ local function mkGUI()
         TCont[i] = fr
     end
     
+    local activeRail = Instance.new("Frame", tb)
+    activeRail.Name = "ActiveTabRail"
+    activeRail.Size = UDim2.new(0, 3, 0, 42)
+    activeRail.Position = UDim2.new(0, 3, 0, 10)
+    activeRail.BackgroundColor3 = Color3.fromRGB(112, 190, 255)
+    activeRail.BorderSizePixel = 0
+    activeRail.ZIndex = 8
+    Instance.new("UICorner", activeRail).CornerRadius = UDim.new(1, 0)
+    
     local function sw(idx)
+        local target = TabBtns[idx]
+        if target then
+            TS:Create(activeRail, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                Position = UDim2.new(0, 3, 0, target.Position.Y.Offset)
+            }):Play()
+        end
         for i = 1, #TabBtns do
             local on = (i == idx)
             TS:Create(TabBtns[i], TweenInfo.new(0.12, Enum.EasingStyle.Back), {
