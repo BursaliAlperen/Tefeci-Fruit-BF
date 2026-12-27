@@ -1112,6 +1112,22 @@ local function setChristmasMusic(enabled)
         pcall(function() sound:Stop() end)
     end
 end
+local function applyChristmasTheme()
+    local holiday = Cf.ChristmasMode
+    if GR.mainGradient then
+        GR.mainGradient.Color = holiday
+            and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
+            or ColorSequence.new(C.md, C.dp)
+    end
+    if GR.headerGradient then
+        GR.headerGradient.Color = holiday
+            and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
+            or ColorSequence.new(C.bh, C.br)
+    end
+    if GR.title then GR.title.Text = holiday and "TEFECI HUB | WINTER EDITION" or "TEFECI HUB | BF COMBAT V2" end
+    if GR.subtitle then GR.subtitle.Text = holiday and "HOLIDAY THEME  •  PERFORMANCE CONTROL" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD" end
+    for _, flake in ipairs(GR.snowflakes or {}) do flake.Visible = holiday end
+end
 local function startPerformanceWatcher()
     if Perf.connections.added then return end
     Perf.connections.added = W.DescendantAdded:Connect(function(obj)
@@ -1427,6 +1443,7 @@ local function mkGUI()
         and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
         or ColorSequence.new(C.md, C.dp)
     mg.Rotation = 90
+    GR.mainGradient = mg
     GR.wrap = wrap
     
     -- Inner Glass Layer
@@ -1447,6 +1464,8 @@ local function mkGUI()
         and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
         or ColorSequence.new(C.bh, C.br)
     hg.Rotation = 0
+    GR.headerGradient = hg
+    GR.snowflakes = {}
     
     local hb = Instance.new("Frame", hdr)
     hb.Size = UDim2.new(0, 32, 0, 32); hb.Position = UDim2.new(0, 8, 0.5, -16)
@@ -1466,6 +1485,8 @@ local function mkGUI()
             flake.Size = UDim2.fromOffset(16, 16)
             flake.Position = UDim2.new(0, 310 + i * 25, 0, (i % 2) * 23)
             flake.ZIndex = 6
+            flake.Visible = Cf.ChristmasMode
+            table.insert(GR.snowflakes, flake)
             TS:Create(flake, TweenInfo.new(1.8 + i * 0.12, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), {TextTransparency = 0.72, Rotation = 35}):Play()
         end
     end
@@ -1475,12 +1496,14 @@ local function mkGUI()
     ttl.BackgroundTransparency = 1; ttl.Text = Cf.ChristmasMode and "TEFECI HUB | WINTER EDITION" or "TEFECI HUB | BF COMBAT V2"
     ttl.TextColor3 = C.wh; ttl.Font = Enum.Font.GothamBlack; ttl.TextSize = 15
     ttl.TextXAlignment = Enum.TextXAlignment.Left; ttl.ZIndex = 5
+    GR.title = ttl
     
     local sub = Instance.new("TextLabel", hdr)
     sub.Size = UDim2.new(1, -50, 0, 14); sub.Position = UDim2.new(0, 48, 0, 28)
     sub.BackgroundTransparency = 1; sub.Text = Cf.ChristmasMode and "HOLIDAY THEME  •  PERFORMANCE CONTROL" or "ENHANCED ESP / HAKI / AIM - OPTIMIZED BUILD"
     sub.TextColor3 = C.yl; sub.Font = Enum.Font.GothamBold; sub.TextSize = 9
     sub.TextXAlignment = Enum.TextXAlignment.Left; sub.ZIndex = 5
+    GR.subtitle = sub
     
     -- Drag Logic
     local ds, do0 = nil, nil
@@ -1677,7 +1700,7 @@ local function mkGUI()
     tgl(t5, "Low Graphics", "Hide heavy local visual effects", function() return Cf.LowGraphics end, function(v) Cf.LowGraphics = v; applyVisualPerformance() end)
     tgl(t5, "Hide VFX", "Disable particles, beams and post effects", function() return Cf.HideVFX end, function(v) Cf.HideVFX = v; applyVisualPerformance() end)
     sec(t5, "CHRISTMAS THEME")
-    tgl(t5, "Christmas Background", "Winter colors and animated sparkle", function() return Cf.ChristmasMode end, function(v) Cf.ChristmasMode = v end)
+    tgl(t5, "Christmas Background", "Winter colors and animated sparkle", function() return Cf.ChristmasMode end, function(v) Cf.ChristmasMode = v; applyChristmasTheme() end)
     tgl(t5, "Christmas Music", "Merry Holidays • Creator Store audio", function() return Cf.ChristmasMusic end, function(v) Cf.ChristmasMusic = v; setChristmasMusic(v) end)
     tgl(t5, "Auto Start", "Restore saved local settings at launch", function() return Cf.AutoStart end, function(v) Cf.AutoStart = v end)
     sec(t5, "HUMAN ENGINE")
@@ -1719,6 +1742,7 @@ local function mkGUI()
     
     function GR.refresh()
         for _, f in ipairs(GR._rf) do pcall(f) end
+        applyChristmasTheme()
     end
 end
 
