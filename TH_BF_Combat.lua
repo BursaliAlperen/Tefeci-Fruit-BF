@@ -1452,7 +1452,19 @@ local function mkGUI()
     fb.MouseEnter:Connect(function() fb.BackgroundColor3 = C.rd; fb.TextColor3 = C.wh end)
     fb.MouseLeave:Connect(function() fb.BackgroundColor3 = C.br; fb.TextColor3 = C.yl end)
     fb.MouseButton1Click:Connect(function()
-        if GR.wrap then GR.wrap.Visible = not GR.wrap.Visible end
+        if not GR.wrap then return end
+        if GR.wrap.Visible then
+            TS:Create(introScale, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {Scale = 0.94}):Play()
+            task.delay(0.16, function()
+                if GR.wrap and introScale and introScale.Parent then
+                    GR.wrap.Visible = false
+                end
+            end)
+        else
+            GR.wrap.Visible = true
+            introScale.Scale = 0.94
+            TS:Create(introScale, TweenInfo.new(0.24, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {Scale = 1}):Play()
+        end
     end)
     GR.fab = fb
     
@@ -1673,11 +1685,20 @@ local function mkGUI()
         end
         for i = 1, #TabBtns do
             local on = (i == idx)
-            TS:Create(TabBtns[i], TweenInfo.new(0.12, Enum.EasingStyle.Back), {
+            TS:Create(TabBtns[i], TweenInfo.new(0.16, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
                 BackgroundColor3 = on and Color3.fromRGB(42, 105, 180) or Color3.fromRGB(27, 36, 53)
             }):Play()
             TabLbls[i].TextColor3 = on and C.wh or Color3.fromRGB(151, 169, 194)
-            TCont[i].Visible = on
+            if on then
+                TCont[i].Visible = true
+                TCont[i].Position = UDim2.new(0, 14, 0, 6)
+                TS:Create(TCont[i], TweenInfo.new(0.2, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+                    Position = UDim2.new(0, 6, 0, 6)
+                }):Play()
+            else
+                TCont[i].Visible = false
+                TCont[i].Position = UDim2.new(0, 6, 0, 6)
+            end
         end
     end
     
