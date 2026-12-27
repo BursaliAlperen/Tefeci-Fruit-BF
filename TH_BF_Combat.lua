@@ -73,19 +73,24 @@ local function gauss(m, s)
     return m + s * math.sqrt(-2 * math.log(u1)) * math.cos(2 * math.pi * u2)
 end
 
--- Remote Discovery (Fixed Race Condition)
-local function discRem()
-    local count = 0
-    pcall(function()
-        for _, d in ipairs(RS:GetDescendants()) do
-            if d:IsA("RemoteEvent") or d:IsA("RemoteFunction") then
-                St.rem[d.Name] = d
-                count += 1
-            end
-        end
-    end)
+-- Explicit known Blox Fruits remote binding; no descendant auto-discovery.
+-- Verified path: ReplicatedStorage.Remotes.CommF_ (RemoteFunction).
+local function bindKnownRemotes()
+    St.rem = {}
+    local remotes = RS:FindFirstChild("Remotes")
+    if not remotes then
+        St.remoteReady = false
+        warn("[TefeciHub] ReplicatedStorage.Remotes not found")
+        return 0
+    end
+    local commF = remotes:FindFirstChild("CommF_")
+    if commF and commF:IsA("RemoteFunction") then
+        St.rem.CommF_ = commF
+    else
+        warn("[TefeciHub] Remotes.CommF_ RemoteFunction not found")
+    end
     St.remoteReady = true
-    return count
+    return St.rem.CommF_ and 1 or 0
 end
 
 local function getRem(pat)
@@ -643,8 +648,8 @@ local function pKey(kn)
             return true
         end
     end
-    local r = getRem("CommF_")
-    if r then return pcall(function() r:FireServer(kn) end) end
+    -- CommF_ is a RemoteFunction, not a keyboard-input RemoteEvent.
+    -- Never call FireServer on it as a fallback for simulated key input.
     return false
 end
 
@@ -1794,7 +1799,7 @@ local function boot()
     setChristmasMusic(Cf.ChristmasMusic)
     bindKeys()
     instSA()
-    task.spawn(discRem)
+    task.spawn(bindKnownRemotes)
     pcall(function() VU:CaptureController() end)
     St.status = "Idle"
     updStatus()
