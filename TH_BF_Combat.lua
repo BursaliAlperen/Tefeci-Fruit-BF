@@ -1456,10 +1456,13 @@ local function mkGUI()
     local mg = Instance.new("UIGradient", Main)
     mg.Color = Cf.ChristmasMode
         and ColorSequence.new(Color3.fromRGB(35, 48, 35), Color3.fromRGB(20, 24, 22))
-        or ColorSequence.new(C.md, C.dp)
+        or ColorSequence.new(Color3.fromRGB(26, 39, 61), Color3.fromRGB(12, 17, 28))
     mg.Rotation = 90
     GR.mainGradient = mg
     GR.wrap = wrap
+    local introScale = Instance.new("UIScale", wrap)
+    introScale.Scale = 0.94
+    TS:Create(introScale, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {Scale = 1}):Play()
     
     -- Inner Glass Layer
     local gl = Instance.new("Frame", Main)
@@ -1477,7 +1480,7 @@ local function mkGUI()
     local hg = Instance.new("UIGradient", hdr)
     hg.Color = Cf.ChristmasMode
         and ColorSequence.new(Color3.fromRGB(190, 45, 55), Color3.fromRGB(35, 125, 75))
-        or ColorSequence.new(C.bh, C.br)
+        or ColorSequence.new(Color3.fromRGB(37, 91, 151), Color3.fromRGB(23, 39, 66))
     hg.Rotation = 0
     GR.headerGradient = hg
     GR.snowflakes = {}
@@ -1637,6 +1640,15 @@ local function mkGUI()
     end
     
     for i, b in ipairs(TabBtns) do
+        b.MouseEnter:Connect(function()
+            if TCont[i].Visible then return end
+            TS:Create(b, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(36, 49, 71)}):Play()
+        end)
+        b.MouseLeave:Connect(function()
+            if not TCont[i].Visible then
+                TS:Create(b, TweenInfo.new(0.12), {BackgroundColor3 = Color3.fromRGB(27, 36, 53)}):Play()
+            end
+        end)
         b.MouseButton1Click:Connect(function() sw(i) end)
     end
     
