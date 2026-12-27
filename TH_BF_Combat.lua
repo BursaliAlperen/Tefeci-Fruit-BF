@@ -1203,14 +1203,14 @@ end
 local function card(p, size, r)
     local w = Instance.new("Frame", p)
     w.Size = size; w.Position = UDim2.new(0, 4, 0, 0)
-    w.BackgroundTransparency = 1; w.BorderSizePixel = 0; w.ZIndex = 2
+    w.BackgroundTransparency = 1; w.BorderSizePixel = 0; w.ZIndex = 5
     shad(w, r or 12, 4)
     local b = Instance.new("Frame", w)
-    b.Size = UDim2.new(1, 0, 1, 0); b.BackgroundColor3 = C.lt; b.BorderSizePixel = 0; b.ZIndex = 3
+    b.Size = UDim2.new(1, 0, 1, 0); b.BackgroundColor3 = Color3.fromRGB(23, 29, 43); b.BorderSizePixel = 0; b.ZIndex = 6
     Instance.new("UICorner", b).CornerRadius = UDim.new(0, r or 12)
     ink(b, 2, C.ink)
     local g = Instance.new("UIGradient", b)
-    g.Color = ColorSequence.new(C.lt, C.md); g.Rotation = 90
+    g.Color = ColorSequence.new(Color3.fromRGB(31, 39, 56), Color3.fromRGB(18, 23, 36)); g.Rotation = 90
     return b, w
 end
 
@@ -1257,17 +1257,17 @@ end
 
 local function sec(p, txt)
     local r = Instance.new("Frame", p)
-    r.Size = UDim2.new(1, -8, 0, 22); r.BackgroundTransparency = 1
+    r.Size = UDim2.new(1, -8, 0, 26); r.BackgroundTransparency = 1; r.ZIndex = 5
     local pl = Instance.new("Frame", r)
     pl.Size = UDim2.new(0, 0, 0, 18); pl.AutomaticSize = Enum.AutomaticSize.X
-    pl.BackgroundColor3 = C.yl; pl.BorderSizePixel = 0
+    pl.BackgroundColor3 = Color3.fromRGB(48, 67, 98); pl.BorderSizePixel = 0; pl.ZIndex = 6
     Instance.new("UICorner", pl).CornerRadius = UDim.new(0, 9)
     ink(pl, 1.8, C.ink)
     local pd = Instance.new("UIPadding", pl)
     pd.PaddingLeft = UDim.new(0, 8); pd.PaddingRight = UDim.new(0, 8)
     local lb = Instance.new("TextLabel", pl)
     lb.Size = UDim2.new(0, 0, 1, 0); lb.AutomaticSize = Enum.AutomaticSize.X
-    lb.BackgroundTransparency = 1; lb.Text = txt
+    lb.BackgroundTransparency = 1; lb.Text = txt; lb.ZIndex = 7
     lb.TextColor3 = C.ink; lb.Font = Enum.Font.GothamBlack; lb.TextSize = 10
 end
 
@@ -1443,13 +1443,13 @@ local function mkGUI()
     
     -- Main Window Container
     local wrap = Instance.new("Frame", sg)
-    wrap.Size = UDim2.new(0, 600, 0, 500)
-    wrap.Position = UDim2.new(0.5, -300, 0.5, -250)
+    wrap.Size = UDim2.new(0, 620, 0, 520)
+    wrap.Position = UDim2.new(0.5, -310, 0.5, -260)
     wrap.BackgroundTransparency = 1; wrap.BorderSizePixel = 0; wrap.ZIndex = 2
     shad(wrap, 18, 7)
     
     local Main = Instance.new("Frame", wrap)
-    Main.Size = UDim2.new(1, 0, 1, 0); Main.BackgroundColor3 = C.dp
+    Main.Size = UDim2.new(1, 0, 1, 0); Main.BackgroundColor3 = Color3.fromRGB(13, 18, 29)
     Main.BorderSizePixel = 0; Main.Parent = wrap
     Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 18)
     ink(Main, 3, C.ink)
@@ -1471,7 +1471,7 @@ local function mkGUI()
     -- Header
     local hdr = Instance.new("Frame", Main)
     hdr.Size = UDim2.new(1, -20, 0, 52); hdr.Position = UDim2.new(0, 10, 0, 10)
-    hdr.BackgroundColor3 = C.br; hdr.BorderSizePixel = 0; hdr.ZIndex = 4
+    hdr.BackgroundColor3 = Color3.fromRGB(24, 34, 53); hdr.BorderSizePixel = 0; hdr.ZIndex = 4
     Instance.new("UICorner", hdr).CornerRadius = UDim.new(0, 12)
     ink(hdr, 2.4, C.ink)
     local hg = Instance.new("UIGradient", hdr)
@@ -1560,26 +1560,27 @@ local function mkGUI()
     
     -- Tab Bar
     local tb = Instance.new("Frame", Main)
-    tb.Position = UDim2.new(0, 10, 0, 68); tb.Size = UDim2.new(1, -20, 0, 32)
-    tb.BackgroundColor3 = C.dk; tb.BorderSizePixel = 0; tb.ZIndex = 4
+    tb.Position = UDim2.new(0, 10, 0, 72); tb.Size = UDim2.new(0, 124, 1, -132)
+    tb.BackgroundColor3 = Color3.fromRGB(17, 24, 38); tb.BorderSizePixel = 0; tb.ZIndex = 4
     Instance.new("UICorner", tb).CornerRadius = UDim.new(0, 10)
     ink(tb, 2, C.ink)
     local tl = Instance.new("UIListLayout", tb)
-    tl.FillDirection = Enum.FillDirection.Horizontal; tl.Padding = UDim.new(0, 4)
-    tl.VerticalAlignment = Enum.VerticalAlignment.Center
-    local tp = Instance.new("UIPadding", tb); tp.PaddingLeft = UDim.new(0, 5)
+    tl.FillDirection = Enum.FillDirection.Vertical; tl.Padding = UDim.new(0, 8)
+    tl.HorizontalAlignment = Enum.HorizontalAlignment.Center
+    tl.VerticalAlignment = Enum.VerticalAlignment.Top
+    local tp = Instance.new("UIPadding", tb); tp.PaddingTop = UDim.new(0, 10)
     
     -- Content Area
     local cnt = Instance.new("Frame", Main)
-    cnt.Position = UDim2.new(0, 10, 0, 106); cnt.Size = UDim2.new(1, -20, 1, -160)
-    cnt.BackgroundColor3 = C.hz; cnt.BorderSizePixel = 0; cnt.ZIndex = 3
+    cnt.Position = UDim2.new(0, 144, 0, 72); cnt.Size = UDim2.new(1, -154, 1, -132)
+    cnt.BackgroundColor3 = Color3.fromRGB(17, 24, 38); cnt.BorderSizePixel = 0; cnt.ZIndex = 3
     Instance.new("UICorner", cnt).CornerRadius = UDim.new(0, 10)
     ink(cnt, 2, C.ink)
     
     -- Footer Status Bar
     local ftr = Instance.new("Frame", Main)
-    ftr.Position = UDim2.new(0, 10, 1, -44); ftr.Size = UDim2.new(1, -80, 0, 28)
-    ftr.BackgroundColor3 = C.dk; ftr.BorderSizePixel = 0; ftr.ZIndex = 4
+    ftr.Position = UDim2.new(0, 144, 1, -44); ftr.Size = UDim2.new(1, -154, 0, 28)
+    ftr.BackgroundColor3 = Color3.fromRGB(17, 24, 38); ftr.BorderSizePixel = 0; ftr.ZIndex = 4
     Instance.new("UICorner", ftr).CornerRadius = UDim.new(0, 9)
     ink(ftr, 2, C.ink)
     local flb = Instance.new("TextLabel", ftr)
@@ -1597,25 +1598,25 @@ local function mkGUI()
     
     for i, d in ipairs(defs) do
         local b = Instance.new("TextButton", tb)
-        b.Size = UDim2.new(0, 102, 0, 24)
-        b.BackgroundColor3 = (i == 1) and C.rd or C.lt
+        b.Size = UDim2.new(1, -12, 0, 42)
+        b.BackgroundColor3 = (i == 1) and Color3.fromRGB(42, 105, 180) or Color3.fromRGB(27, 36, 53)
         b.Text = ""; b.BorderSizePixel = 0; b.AutoButtonColor = false; b.ZIndex = 5
         Instance.new("UICorner", b).CornerRadius = UDim.new(0, 8)
-        ink(b, 1.8, C.ink)
-        local ic = ico(b, d[2], 11, (i == 1) and C.wh or C.yl)
-        ic.Position = UDim2.new(0, 7, 0.5, -5)
+        ink(b, 1.2, Color3.fromRGB(67, 91, 126))
+        local ic = ico(b, d[2], 15, (i == 1) and C.wh or Color3.fromRGB(133, 166, 211))
+        ic.Position = UDim2.new(0, 12, 0.5, -7.5)
         local lb = Instance.new("TextLabel", b)
-        lb.Size = UDim2.new(1, -24, 1, 0); lb.Position = UDim2.new(0, 22, 0, 0)
+        lb.Size = UDim2.new(1, -42, 1, 0); lb.Position = UDim2.new(0, 36, 0, 0)
         lb.BackgroundTransparency = 1; lb.Text = d[1]
         lb.TextColor3 = (i == 1) and C.wh or C.wh
-        lb.Font = Enum.Font.GothamBlack; lb.TextSize = 9
+        lb.Font = Enum.Font.GothamBold; lb.TextSize = 10
         lb.TextXAlignment = Enum.TextXAlignment.Left; lb.ZIndex = 6
         TabBtns[i] = b
         TabLbls[i] = lb
         
         local fr = Instance.new("ScrollingFrame", cnt)
-        fr.Size = UDim2.new(1, -10, 1, -10); fr.Position = UDim2.new(0, 5, 0, 5)
-        fr.BackgroundTransparency = 1; fr.BorderSizePixel = 0
+        fr.Size = UDim2.new(1, -12, 1, -12); fr.Position = UDim2.new(0, 6, 0, 6)
+        fr.BackgroundTransparency = 1; fr.BorderSizePixel = 0; fr.ZIndex = 4
         fr.ScrollBarThickness = 3; fr.ScrollBarImageColor3 = C.br
         fr.CanvasSize = UDim2.new(0, 0, 0, 0); fr.AutomaticCanvasSize = Enum.AutomaticSize.Y
         fr.Visible = (i == 1); fr.ZIndex = 3
@@ -1628,9 +1629,9 @@ local function mkGUI()
         for i = 1, #TabBtns do
             local on = (i == idx)
             TS:Create(TabBtns[i], TweenInfo.new(0.12, Enum.EasingStyle.Back), {
-                BackgroundColor3 = on and C.rd or C.lt
+                BackgroundColor3 = on and Color3.fromRGB(42, 105, 180) or Color3.fromRGB(27, 36, 53)
             }):Play()
-            TabLbls[i].TextColor3 = on and C.wh or C.yl
+            TabLbls[i].TextColor3 = on and C.wh or Color3.fromRGB(151, 169, 194)
             TCont[i].Visible = on
         end
     end
