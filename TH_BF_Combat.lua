@@ -716,9 +716,12 @@ local function refreshSkillCache(force)
 	for _, d in ipairs(PG:GetDescendants()) do
 		for _, k in ipairs(SkillKeys) do
 			if matchesKey(d, k) then
-				local row = d:IsA("GuiObject") and d or d.Parent
-				if row and not seenRows[row] then
-					seenRows[row] = true
+				local row = d:IsA("TextLabel") and d.Parent or d
+				if row then
+					seenRows[k] = seenRows[k] or {}
+				end
+				if row and not seenRows[k][row] then
+					seenRows[k][row] = true
 					local cd = row:FindFirstChild("Cooldown", true)
 					if cd and cd:IsA("GuiObject") then State.SkillCache[k] = cd end
 					local btns, seenButtons = {}, {}
@@ -934,7 +937,9 @@ local function castSkillNow(keyStr, kc)
 	if not sentByKeyboard and not usable then refreshSkillCache(true); btns = State.SkillBtnCache[key] end
 	local fired = false
 	if btns then for _, btn in ipairs(btns) do if fireSkillButtonObj(btn) then fired = true; break end end end
-	return sentByKeyboard or fired
+	local dispatched = sentByKeyboard or fired
+	if dispatched then State.LastSkillCast = tick() end
+	return dispatched
 end
 
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
@@ -945,8 +950,6 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	local keyStr = string.upper(tostring(keyName or "Z"))
 	if keyStr == "M1" then return false end
 	local kc = SkillKeyCodes[keyStr]; if not kc then return false end
-	State.LastSkillCast = tick()
-
 	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
 	local alreadyEquipped = curTool and matchWeaponTool(curTool, forceToolType)
 	if alreadyEquipped then
