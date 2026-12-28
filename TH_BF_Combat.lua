@@ -99,7 +99,7 @@ local StyleFinishers = {
 }
 
 local Config = {
-	Language = LangOptions[1], NoM1 = true, MobileNoKeySteal = true, AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
+	Language = LangOptions[1], NoM1 = false, MobileNoKeySteal = true, AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
 	WeaponType = "Blox Fruit", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 110,
 	AutoPunishFrozen = true, AutoAirPvP = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, AutoMultiJump = true,
@@ -144,6 +144,21 @@ local function isAlive(c)
 	if not getRoot(c) then return false end
 	local plr = Players:GetPlayerFromCharacter(c); if plr and plr.Character ~= c then return false end
 	return true
+end
+
+-- Water safety: never run automated movement/attacks while the local character is swimming.
+local function isLocalSwimming()
+	local char = LP and LP.Character
+	local hum = getHum(char)
+	if not hum then return false end
+	local ok, state = pcall(function() return hum:GetState() end)
+	if ok and state == Enum.HumanoidStateType.Swimming then return true end
+	local root = getRoot(char)
+	if root then
+		local okMat, material = pcall(function() return hum.FloorMaterial end)
+		if okMat and material == Enum.Material.Water then return true end
+	end
+	return false
 end
 local function isTradingOrSitting(c) local h = getHum(c); return h ~= nil and (h.Sit == true or h.SeatPart ~= nil) end
 local function isTouchMode()
@@ -522,7 +537,7 @@ local function setupDynamicCamLock()
 end
 
 local function doFlashStepBehind(targetChar)
-	if (Config.PauseInSafeZone and State.InSafeZone) or not isAlive(targetChar) or tick() < State.DeadLockUntil then return end
+	if isLocalSwimming() or (Config.PauseInSafeZone and State.InSafeZone) or not isAlive(targetChar) or tick() < State.DeadLockUntil then return end
 	local now = tick(); if not State.Running or (now - State.LastFlashStep) < 1.5 then return end
 	local tr = getRoot(targetChar); local lr = getRoot(LP and LP.Character); if not tr or not lr then return end
 	local dist = (tr.Position - lr.Position).Magnitude; if dist < 5 or dist > 95 then return end
@@ -533,14 +548,14 @@ local function doFlashStepBehind(targetChar)
 end
 
 local function doSmartJump()
-	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
+	if isLocalSwimming() or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
 	local now = tick(); if not State.Running or (now - State.LastJump) < 0.65 then return end
 	local hum = getHum(LP and LP.Character); if not hum or hum.Health <= 0 or hum.Sit then return end
 	State.LastJump = now; hum.Jump = true
 end
 
 local function doSmartGameDash(reason, threatModel, allTargets)
-	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
+	if isLocalSwimming() or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
 	local now = tick(); if not State.Running or (now - State.LastDash) < 0.55 then return end
 	local lc = LP and LP.Character; local lr = getRoot(lc); local hum = getHum(lc)
 	if not lr or not hum or hum.Health <= 0 or hum.Sit then return end
@@ -1135,8 +1150,8 @@ local HakiPara   = uiSafe(function() return TabHaki:Paragraph({ Title = "Haki & 
 Controls.ComboPreview = uiSafe(function() return TabCombo:Paragraph({ Title = "Active Skill Combo", Desc = "" }) end)
 
 uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable Skill PvP (No M1)", Callback = function()
-	Config.NoM1 = true; Config.AutoAttack = false; Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.SilentAim = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true; Config.AutoCriticalEscape = true; Config.AutoAirPvP = true
-	for _, k in ipairs({ "NoM1", "AutoEnablePvP", "SmartRivalLock", "SilentAim", "AutoCombo", "AutoSmartDash", "AutoMultiJump", "AutoCriticalEscape", "AutoAirPvP" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
+	Config.NoM1 = false; Config.AutoAttack = false; Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.SilentAim = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true; Config.AutoCriticalEscape = true; Config.AutoAirPvP = true
+	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "SilentAim", "AutoCombo", "AutoSmartDash", "AutoMultiJump", "AutoCriticalEscape", "AutoAirPvP" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
 	if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end
 	generateBestComboForLoadout(); scheduleAutoSave(); WindUI:Notify({ Title = "Skill PvP", Content = "AI v2 + Survival + Mobile Fix enabled!", Duration = 2.5 })
 end }) end)
@@ -1312,8 +1327,8 @@ addConn(RunService.Heartbeat:Connect(function()
 		if State.CurrentTarget ~= nil then State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil) end
 		return
 	end
-	if Config.AntiStun then
-		-- Do not destroy velocity constraints: they may belong to legitimate skills or movement.
+	if Config.AntiStun and not isLocalSwimming() then
+		-- Do not modify humanoid control state while swimming; the game owns water movement.
 		if hum.PlatformStand then hum.PlatformStand = false end
 	end
 	local now = tick(); if now - State.LastHeartbeatScan < 0.06 then return end; State.LastHeartbeatScan = now
