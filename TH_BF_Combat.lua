@@ -18,11 +18,13 @@ local HUB_TAG, CAM_BIND = "_TefeciHub_BF_PvP_Cleanup", "TefeciDynamicCamLock"
 
 local env = (type(getgenv) == "function" and getgenv()) or _G
 if type(env[HUB_TAG]) == "function" then pcall(env[HUB_TAG]) end
-local function ensureFn(n, fb) if type(env[n]) ~= "function" then env[n] = fb end end
-ensureFn("hookmetamethod", function(_, _, fn) return fn end)
-ensureFn("newcclosure", function(fn) return fn end)
-ensureFn("checkcaller", function() return true end)
-ensureFn("getnamecallmethod", function() return "" end)
+-- Never fabricate exploit-only APIs: fake hooks can recurse or silently report success.
+local function hasHookApi()
+	return type(env.hookmetamethod) == "function"
+		and type(env.newcclosure) == "function"
+		and type(env.checkcaller) == "function"
+		and type(env.getnamecallmethod) == "function"
+end
 
 local function httpGetSafe(url)
 	local ok, res = pcall(function() return game:HttpGet(url) end)
@@ -339,19 +341,57 @@ end
 
 local function applyAdvancedLagOptimizer(enabled)
 	if State.LagDescConn then pcall(function() State.LagDescConn:Disconnect() end); State.LagDescConn = nil end
-	if not enabled then if State.OriginalLighting then pcall(function() Lighting.GlobalShadows = State.OriginalLighting.GlobalShadows; Lighting.FogEnd = State.OriginalLighting.FogEnd end) end; return end
-	if not State.OriginalLighting then pcall(function() State.OriginalLighting = { GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd } end) end
+	if not enabled then
+		local original = State.OriginalLighting
+		if original then
+			pcall(function()
+				Lighting.GlobalShadows = original.GlobalShadows
+				Lighting.FogEnd = original.FogEnd
+				for inst, wasEnabled in pairs(original.Effects or {}) do
+					if inst and inst.Parent then inst.Enabled = wasEnabled end
+				end
+				local terr = original.Terrain
+				if terr and terr.Instance and terr.Instance.Parent then
+					terr.Instance.WaterWaveSize = terr.WaterWaveSize
+					terr.Instance.WaterWaveSpeed = terr.WaterWaveSpeed
+					terr.Instance.WaterReflectance = terr.WaterReflectance
+					terr.Instance.WaterTransparency = terr.WaterTransparency
+				end
+				if original.QualityLevel ~= nil then settings().Rendering.QualityLevel = original.QualityLevel end
+			end)
+			State.OriginalLighting = nil
+		end
+		return
+	end
+	if not State.OriginalLighting then
+		local snapshot = { GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd, Effects = {} }
+		for _, eff in ipairs(Lighting:GetChildren()) do
+			if eff:IsA("PostEffect") or eff:IsA("Clouds") then snapshot.Effects[eff] = eff.Enabled end
+		end
+		local terr = Workspace:FindFirstChildOfClass("Terrain")
+		if terr then snapshot.Terrain = { Instance = terr, WaterWaveSize = terr.WaterWaveSize, WaterWaveSpeed = terr.WaterWaveSpeed, WaterReflectance = terr.WaterReflectance, WaterTransparency = terr.WaterTransparency } end
+		pcall(function() snapshot.QualityLevel = settings().Rendering.QualityLevel end)
+		State.OriginalLighting = snapshot
+	end
 	pcall(function()
-		Lighting.GlobalShadows = false; Lighting.FogEnd = 9e9
-		for _, eff in ipairs(Lighting:GetChildren()) do if eff:IsA("PostEffect") or eff:IsA("Atmosphere") or eff:IsA("Clouds") then eff.Enabled = false end end
-		local terr = Workspace:FindFirstChildOfClass("Terrain"); if terr then terr.WaterWaveSize = 0; terr.WaterWaveSpeed = 0; terr.WaterReflectance = 0; terr.WaterTransparency = 0 end
+		Lighting.GlobalShadows = false
+		Lighting.FogEnd = 9e9
+		for _, eff in ipairs(Lighting:GetChildren()) do
+			if eff:IsA("PostEffect") or eff:IsA("Clouds") then eff.Enabled = false end
+		end
+		local terr = Workspace:FindFirstChildOfClass("Terrain")
+		if terr then terr.WaterWaveSize = 0; terr.WaterWaveSpeed = 0; terr.WaterReflectance = 0; terr.WaterTransparency = 0 end
 		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
 	end)
 	task.spawn(function()
 		for _, fn in ipairs({ "Enemies", "Characters", "_WorldOrigin" }) do
 			local f = Workspace:FindFirstChild(fn)
 			if f and State.Running and Config.LagOptimization then
-				local d = f:GetDescendants(); for i = 1, #d do if not State.Running or not Config.LagOptimization then break end; optimizeEffect(d[i]); if i % 150 == 0 then task.wait() end end
+				local d = f:GetDescendants()
+				for i = 1, #d do
+					if not State.Running or not Config.LagOptimization then break end
+					optimizeEffect(d[i]); if i % 150 == 0 then task.wait() end
+				end
 			end
 		end
 	end)
@@ -380,7 +420,7 @@ end
 local function setupSilentMouseHook()
 	if State.MouseHooked or not LP then return end
 	local ok, mouse = pcall(function() return LP:GetMouse() end)
-	if not ok or not mouse or type(env.hookmetamethod) ~= "function" then return end
+	if not ok or not mouse or not hasHookApi() then return end
 	local oldIndex
 	local hooked = pcall(function()
 		oldIndex = env.hookmetamethod(game, "__index", env.newcclosure(function(self, key)
@@ -404,7 +444,7 @@ local function setupSilentMouseHook()
 end
 
 local function setupSilentNamecallHook()
-	if State.NamecallHooked or type(env.hookmetamethod) ~= "function" then return end
+	if State.NamecallHooked or not hasHookApi() then return end
 	local oldNamecall
 	local hooked = pcall(function()
 		oldNamecall = env.hookmetamethod(game, "__namecall", env.newcclosure(function(self, ...)
@@ -825,7 +865,11 @@ local function getNearbyTargets()
 		if Config.SmartRivalLock and a.isThreat ~= b.isThreat then return a.isThreat end
 		if Config.PrioritizePlayers and a.isPlayer ~= b.isPlayer then return a.isPlayer end
 		if Config.AutoPunishFrozen and a.frozen ~= b.frozen then return a.frozen end
-		if #list >= 2 or Config.TargetPriority == "LowestHP" then return a.hum.Health < b.hum.Health end
+		if Config.TargetPriority == "LowestHP" then
+			if a.hum.Health == b.hum.Health then return a.dist < b.dist end
+			return a.hum.Health < b.hum.Health
+		end
+		return a.dist < b.dist
 		return a.dist < b.dist
 	end)
 	return list
@@ -973,11 +1017,35 @@ local function loadConfigNamed(rawName)
 	local raw = State.CfgMemory[name]
 	if not raw and type(readfile) == "function" and type(isfile) == "function" and isfile(State.CfgFolder .. "/" .. name .. ".json") then local ok, t = pcall(readfile, State.CfgFolder .. "/" .. name .. ".json"); if ok then raw = t end end
 	if not raw then return nil end
-	local okJ, dec = pcall(function() return HttpService:JSONDecode(raw) end); if not okJ or type(dec) ~= "table" then return nil end
+	local okJ, dec = pcall(function() return HttpService:JSONDecode(raw) end)
+	if not okJ or type(dec) ~= "table" then return nil end
 	State.IsLoading = true
-	for k, v in pairs(dec) do if Config[k] ~= nil and type(Config[k]) == type(v) then Config[k] = v; if Controls[k] then pcall(function() if Controls[k].Set then Controls[k]:Set(v) elseif Controls[k].Select then Controls[k]:Select(v) end end) end end end
-	local okC, steps = pcall(function() return HttpService:JSONDecode(Config.ComboData) end); if okC and type(steps) == "table" and #steps > 0 then State.ComboSteps = steps; refreshComboDisplay() end
-	State.IsLoading = false; State.SelectedCfg = name; applyAdvancedLagOptimizer(Config.LagOptimization); updateESP(); return name
+	for k, v in pairs(dec) do
+		if Config[k] ~= nil and type(Config[k]) == type(v) then
+			Config[k] = v
+			if Controls[k] then pcall(function() if Controls[k].Set then Controls[k]:Set(v) elseif Controls[k].Select then Controls[k]:Select(v) end end) end
+		end
+	end
+	local okC, steps = pcall(function() return HttpService:JSONDecode(Config.ComboData) end)
+	local validSteps = {}
+	if okC and type(steps) == "table" then
+		for _, step in ipairs(steps) do
+			if type(step) == "table"
+				and (step.Tool == "Blox Fruit" or step.Tool == "Sword" or step.Tool == "Melee" or step.Tool == "Gun")
+				and type(step.Key) == "string" and SkillKeyCodes[string.upper(step.Key)]
+				and tonumber(step.Delay) then
+				table.insert(validSteps, { Tool = step.Tool, Key = string.upper(step.Key), Delay = math.clamp(tonumber(step.Delay), 0.15, 2.0) })
+			end
+		end
+	end
+	State.ComboSteps = validSteps
+	State.ComboStepIdx = 1
+	refreshComboDisplay()
+	State.IsLoading = false
+	State.SelectedCfg = name
+	applyAdvancedLagOptimizer(Config.LagOptimization)
+	updateESP()
+	return name
 end
 local function deleteConfigNamed(rawName)
 	local name = sanitizeName(rawName); if name == "" or name == "None" then name = sanitizeName(State.SelectedCfg) end; if name == "" or name == "None" then return false end
@@ -1085,7 +1153,8 @@ uiSafe(function() TabSystem:Button({ Title = "Load Selected Config", Callback = 
 uiSafe(function() TabSystem:Button({ Title = "Delete Selected Config", Callback = function() if deleteConfigNamed(State.SelectedCfg) then WindUI:Notify({ Title = "Config", Content = "Deleted!", Duration = 2 }) end end }) end)
 
 local function unloadHub()
-	if Config.AutoSaveConfig then saveConfigNamed(State.SelectedCfg) end
+	if Config.AutoSaveConfig then pcall(function() saveConfigNamed(State.SelectedCfg) end) end
+	applyAdvancedLagOptimizer(false)
 	State.Running = false; pcall(function() RunService:UnbindFromRenderStep(CAM_BIND) end); restoreHitboxes(); updateTargetHighlight(nil)
 	for _, c in ipairs(State.Conns) do pcall(function() c:Disconnect() end) end; State.Conns = {}
 	for _, th in ipairs(State.Threads) do if th and coroutine.status(th) ~= "dead" then pcall(task.cancel, th) end end; State.Threads = {}
@@ -1096,9 +1165,8 @@ env[HUB_TAG] = unloadHub
 uiSafe(function() TabSystem:Button({ Title = "Unload Hub", Callback = unloadHub }) end)
 
 -- STARTUP
-Config.LagOptimization = true; pcall(function() if Controls.LagOptimization and Controls.LagOptimization.Set then Controls.LagOptimization:Set(true) end end)
 pcall(function() VirtualUser:CaptureController() end)
-applyAdvancedLagOptimizer(true); hookSafeZoneFolder(); hookSafeZoneNotifications()
+applyAdvancedLagOptimizer(Config.LagOptimization); hookSafeZoneFolder(); hookSafeZoneNotifications()
 if LP then addConn(LP.Idled:Connect(function() if State.Running and Config.AntiAFK then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)) end
 
 local function clearCombatLocksOnDeath()
@@ -1156,7 +1224,13 @@ addConn(RunService.RenderStepped:Connect(function()
 	frames = frames + 1; local now = os.clock()
 	if now - lastTick >= 1 then
 		local fps = math.floor(frames / (now - lastTick) + 0.5); State.Fps = fps; frames = 0; lastTick = now
-		local dp = Stats.Network.ServerStatsItem["Data Ping"]; if dp then State.PingMs = math.floor(dp:GetValue() + 0.5) end
+		local pingOk, pingValue = pcall(function()
+			local network = Stats:FindFirstChild("Network")
+			local serverStats = network and network:FindFirstChild("ServerStatsItem")
+			local dataPing = serverStats and serverStats:FindFirstChild("Data Ping")
+			return dataPing and dataPing:GetValue() or nil
+		end)
+		if pingOk and type(pingValue) == "number" then State.PingMs = math.max(0, math.floor(pingValue + 0.5)) end
 		if Config.AutoLagOptimizer and not Config.LagOptimization and fps > 0 and fps < 35 then
 			State.LowFpsStreak = State.LowFpsStreak + 1
 			if State.LowFpsStreak >= 2 then State.LowFpsStreak = 0; Config.LagOptimization = true; pcall(function() Controls.LagOptimization:Set(true) end); applyAdvancedLagOptimizer(true) end
@@ -1172,8 +1246,8 @@ addConn(RunService.Heartbeat:Connect(function()
 		return
 	end
 	if Config.AntiStun then
-		if hum.PlatformStand then hum.PlatformStand = false end; if hum.WalkSpeed < 12 then hum.WalkSpeed = 16 end
-		for _, o in ipairs(lc:GetChildren()) do if o:IsA("BodyVelocity") or o:IsA("BodyAngularVelocity") or o:IsA("LinearVelocity") then o:Destroy() end end
+		-- Do not destroy velocity constraints: they may belong to legitimate skills or movement.
+		if hum.PlatformStand then hum.PlatformStand = false end
 	end
 	local now = tick(); if now - State.LastHeartbeatScan < 0.06 then return end; State.LastHeartbeatScan = now
 	State.InSafeZone = isLocalPlayerInSafeZone()
@@ -1241,7 +1315,7 @@ spawnLoop(function()
 								for _ = 1, #State.ComboSteps do
 									local step = State.ComboSteps[State.ComboStepIdx]
 									State.ComboStepIdx = (State.ComboStepIdx % #State.ComboSteps) + 1
-									local rangeOk = (step.Tool == "Blox Fruit") or (top.dist <= 35)
+									local rangeOk = step and ((step.Tool == "Blox Fruit") or (top.dist <= 35))
 									if step and step.Key ~= "M1" and rangeOk and hasWeaponType(step.Tool) and isSkillReady(step.Key) then
 										triggerBloxSkill(step.Key, step.Tool, target)
 										State.NextComboAt = tick() + (tonumber(step.Delay) or 0.26) + (math.random() * 0.03)
