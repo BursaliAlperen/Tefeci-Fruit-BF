@@ -9,7 +9,7 @@ local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
 local UserInputService = game:GetService("UserInputService")
 local VIM = game:GetService("VirtualInputManager")
-local VirtualUser = game:GetService("VirtualUser")
+-- VirtualUser intentionally not used: CaptureController can interfere with touch controls.
 local Workspace = game:GetService("Workspace")
 
 local LP = Players.LocalPlayer or (Players:GetPropertyChangedSignal("LocalPlayer"):Wait() and Players.LocalPlayer)
@@ -101,16 +101,16 @@ local StyleFinishers = {
 local Config = {
 	Language = LangOptions[1], NoM1 = false, MobileNoKeySteal = true, AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
 	WeaponType = "Blox Fruit", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 110,
-	AutoPunishFrozen = true, AutoAirPvP = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
-	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, AutoMultiJump = true,
-	AutoCriticalEscape = true, CriticalHPPercent = 25, AutoSkillEvade = true, DashHealthThreshold = 50,
+	AutoPunishFrozen = false, AutoAirPvP = false, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
+	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = false, AutoMultiJump = false,
+	AutoCriticalEscape = false, CriticalHPPercent = 25, AutoSkillEvade = false, DashHealthThreshold = 50,
 	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14,
 	DynamicCamLock = false, CamSmoothness = 0.28, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.45,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.0,
-	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
+	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = false,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
-	AutoLagOptimizer = true, LagOptimization = true, DynamicFPSScaler = true, AutoSaveConfig = true, AutoLoadConfig = true,
+	AutoLagOptimizer = false, LagOptimization = false, DynamicFPSScaler = false, AutoSaveConfig = true, AutoLoadConfig = true,
 }
 
 local SkillKeys = { "Z", "X", "C", "V", "F" }
@@ -1247,9 +1247,8 @@ env[HUB_TAG] = unloadHub
 uiSafe(function() TabSystem:Button({ Title = "Unload Hub", Callback = unloadHub }) end)
 
 -- STARTUP
-pcall(function() VirtualUser:CaptureController() end)
+-- No controller capture or synthetic mouse clicks: preserve native touch and M1 input.
 applyAdvancedLagOptimizer(Config.LagOptimization); hookSafeZoneFolder(); hookSafeZoneNotifications()
-if LP then addConn(LP.Idled:Connect(function() if State.Running and Config.AntiAFK then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)) end
 
 local function clearCombatLocksOnDeath()
 	State.CurrentTarget = nil; State.ActiveRival = nil; State.TargetName = "None"
