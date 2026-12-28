@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (100% EXACT SAFE ZONE • BIG FOV • PVP ON ONLY • TRADE LOCK • ZERO LAG)
+-- TEFECİ HUB • BLOX FRUITS (0-LEAK SAFE ZONE • HUGE FOV • PVP ON ONLY • TRADE LOCK • ZERO LAG)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -57,7 +57,7 @@ local Config = {
 	WeaponType = "Melee", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 100,
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, DashHealthThreshold = 50,
-	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14, ShowFOV = false, FOVRadius = 300,
+	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14, ShowFOV = false, FOVRadius = 450,
 	DynamicCamLock = false, CamSmoothness = 0.28, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.60,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.2,
@@ -71,7 +71,7 @@ local SkillKeyCodes = { Z = Enum.KeyCode.Z, X = Enum.KeyCode.X, C = Enum.KeyCode
 
 local State = {
 	Running = true, IsLoading = false, Status = "STANDBY", TargetName = "None", TargetDist = 0, TargetHP = 0, TargetFrozen = false,
-	InPvP = false, InSafeZone = false, InCombat = false, Kills = 0,
+	InPvP = false, InSafeZone = false, SafeZoneUntil = 0, InCombat = false, Kills = 0,
 	ActiveRival = nil, RivalUntil = 0, ThreatMap = setmetatable({}, { __mode = "k" }),
 	LastDamageTime = 0, KenUntil = 0, CurrentTarget = nil,
 	PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
@@ -79,7 +79,7 @@ local State = {
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	MouseHooked = false, HighlightObj = nil, FOVCircle = nil, FriendCache = {}, AllyCache = {},
-	SafeZoneParts = {}, SafeZoneHooked = false, MainTextLabels = {}, MainHooked = false, SkillCache = {}, LastSkillScan = 0,
+	SafeZoneParts = {}, SafeZoneHooked = false, GuiTextLabels = {}, PgHooked = false, SkillCache = {}, LastSkillScan = 0,
 	ESPObjects = setmetatable({}, { __mode = "k" }), OrigHitboxes = setmetatable({}, { __mode = "k" }),
 	Conns = {}, Threads = {}, LagDescConn = nil, OriginalLighting = nil, AutoSaveToken = 0,
 	CfgFolder = "TefeciHub_BF_Configs", CfgLastFile = "TefeciHub_BF_Last.txt", SelectedCfg = "", InputCfgName = "", CfgList = {}, CfgMemory = {},
@@ -125,7 +125,7 @@ local function pressKey(kc, hold)
 	return true
 end
 
--- CACHED ALLY / FRIEND + 100% REAL-TIME SAFE ZONE + PVP ON/OFF CHECK
+-- CACHED ALLY / FRIEND + 0-LEAK SAFE ZONE + PVP ON/OFF CHECK
 local function isAllyOrTeammate(plr)
 	if not plr or plr == LP then return true end
 	local now = tick()
@@ -176,20 +176,18 @@ local function hookSafeZoneFolder()
 	end))
 end
 
-local function hookMainGuiLabels()
-	if State.MainHooked or not PG then return end
-	local m = PG:FindFirstChild("Main")
-	if not m then return end
-	State.MainHooked = true
-	table.clear(State.MainTextLabels)
-	for _, obj in ipairs(m:GetDescendants()) do
-		if obj:IsA("TextLabel") then State.MainTextLabels[obj] = true end
+local function hookPlayerGuiLabels()
+	if State.PgHooked or not PG then return end
+	State.PgHooked = true
+	table.clear(State.GuiTextLabels)
+	for _, obj in ipairs(PG:GetDescendants()) do
+		if obj:IsA("TextLabel") or obj:IsA("TextButton") then State.GuiTextLabels[obj] = true end
 	end
-	addConn(m.DescendantAdded:Connect(function(obj)
-		if obj:IsA("TextLabel") then State.MainTextLabels[obj] = true end
+	addConn(PG.DescendantAdded:Connect(function(obj)
+		if obj:IsA("TextLabel") or obj:IsA("TextButton") then State.GuiTextLabels[obj] = true end
 	end))
-	addConn(m.DescendantRemoving:Connect(function(obj)
-		State.MainTextLabels[obj] = nil
+	addConn(PG.DescendantRemoving:Connect(function(obj)
+		State.GuiTextLabels[obj] = nil
 	end))
 end
 
@@ -199,12 +197,12 @@ local function isPositionInSafeZone(pos)
 	for part in pairs(State.SafeZoneParts) do
 		if part and part.Parent then
 			if part:IsA("Part") and part.Shape == Enum.PartType.Ball then
-				local rad = math.max(part.Size.X, part.Size.Y, part.Size.Z) * 0.5 + 8
+				local rad = math.max(part.Size.X, part.Size.Y, part.Size.Z) * 0.5 + 12
 				if (pos - part.Position).Magnitude <= rad then return true end
 			else
 				local rel = part.CFrame:PointToObjectSpace(pos)
 				local half = part.Size * 0.5
-				if math.abs(rel.X) <= half.X + 8 and math.abs(rel.Z) <= half.Z + 8 and math.abs(pos.Y - part.Position.Y) <= 80 then
+				if math.abs(rel.X) <= half.X + 12 and math.abs(rel.Z) <= half.Z + 12 and math.abs(pos.Y - part.Position.Y) <= 90 then
 					return true
 				end
 			end
@@ -230,7 +228,7 @@ end
 
 local function isCharInSafeZone(char)
 	if not char then return false end
-	if char:FindFirstChildOfClass("ForceField") then return true end
+	if char:FindFirstChildOfClass("ForceField") or char:FindFirstChild("SafeZone") then return true end
 	if char:GetAttribute("SafeZone") == true or char:GetAttribute("InSafeZone") == true then return true end
 	local r = getRoot(char)
 	if r and isPositionInSafeZone(r.Position) then return true end
@@ -250,9 +248,9 @@ local function isPlayerPvPEnabled(plr, char)
 	return true
 end
 
-local function isLocalPlayerInSafeZone()
-	if not State.MainHooked then hookMainGuiLabels() end
-	for lbl in pairs(State.MainTextLabels) do
+local function checkRawSafeZone()
+	if not State.PgHooked then hookPlayerGuiLabels() end
+	for lbl in pairs(State.GuiTextLabels) do
 		if lbl and lbl.Parent then
 			if lbl.Visible and lbl.TextTransparency < 0.9 then
 				local txt = string.lower(lbl.Text)
@@ -261,12 +259,21 @@ local function isLocalPlayerInSafeZone()
 				end
 			end
 		else
-			State.MainTextLabels[lbl] = nil
+			State.GuiTextLabels[lbl] = nil
 		end
 	end
 	if LP and (LP:GetAttribute("SafeZone") == true or LP:GetAttribute("InSafeZone") == true) then return true end
 	if isCharInSafeZone(LP and LP.Character) then return true end
 	return false
+end
+
+local function isLocalPlayerInSafeZone()
+	local now = tick()
+	if checkRawSafeZone() then
+		State.SafeZoneUntil = now + 0.6
+		return true
+	end
+	return now < State.SafeZoneUntil
 end
 
 local function updatePlayerZoneAndPvPState()
@@ -959,7 +966,7 @@ local function deleteConfigNamed(rawName)
 end
 
 -- WINDUI WINDOW
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Exact Safe • Big FOV • PvP ON Only", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "0-Leak Safe • Huge FOV • PvP ON Only", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -1011,7 +1018,7 @@ Controls.CamLockOnlyInCombat = TabSkills:Toggle({ Title = "CamLock Only In Comba
 Controls.SilentAim = TabSkills:Toggle({ Title = "Silent Aim (Mouse Hook)", Value = Config.SilentAim, Callback = function(v) Config.SilentAim = v; if v then setupSilentMouseHook() end; scheduleAutoSave() end })
 Controls.SilentAimPrediction = TabSkills:Slider({ Title = "Silent Aim Prediction", Value = { Min = 0, Max = 0.35, Default = Config.SilentAimPrediction }, Step = 0.01, Callback = function(v) Config.SilentAimPrediction = v; scheduleAutoSave() end })
 Controls.ShowFOV = TabSkills:Toggle({ Title = "Show Silent Aim FOV Circle", Value = Config.ShowFOV, Callback = function(v) Config.ShowFOV = v; scheduleAutoSave() end })
-Controls.FOVRadius = TabSkills:Slider({ Title = "FOV Circle Radius (Big)", Value = { Min = 50, Max = 800, Default = Config.FOVRadius }, Step = 10, Callback = function(v) Config.FOVRadius = v; scheduleAutoSave() end })
+Controls.FOVRadius = TabSkills:Slider({ Title = "FOV Circle Radius (Huge)", Value = { Min = 50, Max = 1200, Default = Config.FOVRadius }, Step = 15, Callback = function(v) Config.FOVRadius = v; scheduleAutoSave() end })
 Controls.HitboxExpander = TabSkills:Toggle({ Title = "Hitbox Expander (M1/Skill)", Value = Config.HitboxExpander, Callback = function(v) Config.HitboxExpander = v; if not v then restoreHitboxes() end; scheduleAutoSave() end })
 Controls.HitboxSize = TabSkills:Slider({ Title = "Hitbox Size", Value = { Min = 4, Max = 35, Default = Config.HitboxSize }, Step = 1, Callback = function(v) Config.HitboxSize = v; scheduleAutoSave() end })
 Controls.AutoSkill = TabSkills:Toggle({ Title = "Auto Skill (Real Buttons)", Value = Config.AutoSkill, Callback = function(v) Config.AutoSkill = v; scheduleAutoSave() end })
@@ -1064,12 +1071,12 @@ end
 env[HUB_TAG] = unloadHub
 TabSystem:Button({ Title = "Unload Hub", Callback = unloadHub })
 
--- MANDATORY STARTUP LAG OPTIMIZER + SAFE ZONE & MAIN GUI HOOK + ANTI-AFK
+-- MANDATORY STARTUP LAG OPTIMIZER + SAFE ZONE & PLAYERGUI HOOK + ANTI-AFK
 Config.LagOptimization = true
 pcall(function() Controls.LagOptimization:Set(true) end)
 applyAdvancedLagOptimizer(true)
 hookSafeZoneFolder()
-hookMainGuiLabels()
+hookPlayerGuiLabels()
 
 if LP then
 	addConn(LP.Idled:Connect(function()
@@ -1080,7 +1087,7 @@ if LP then
 end
 
 if type(Drawing) == "table" and type(Drawing.new) == "function" then
-	pcall(function() local c = Drawing.new("Circle"); c.Thickness = 2; c.NumSides = 64; c.Filled = false; c.Color = Color3.fromRGB(56, 189, 248); c.Visible = false; State.FOVCircle = c end)
+	pcall(function() local c = Drawing.new("Circle"); c.Thickness = 2.5; c.NumSides = 64; c.Filled = false; c.Color = Color3.fromRGB(56, 189, 248); c.Visible = false; State.FOVCircle = c end)
 end
 
 local function hookDamageDash(char)
@@ -1137,7 +1144,7 @@ addConn(RunService.RenderStepped:Connect(function()
 	end
 end))
 
--- INSTANT PLAYER PROXIMITY LOCK + PVP ON ONLY + SAFE ZONE & TRADE LOCK + DEAD/RESET CLEANUP ON HEARTBEAT
+-- INSTANT PLAYER PROXIMITY LOCK + PVP ON ONLY + 0-LEAK SAFE ZONE & TRADE LOCK + DEAD/RESET CLEANUP
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
 	State.InSafeZone = isLocalPlayerInSafeZone()
