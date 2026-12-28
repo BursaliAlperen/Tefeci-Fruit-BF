@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (SAFE UI • REAL V3/V4 • 14+ LANG • 360° AIM • ALWAYS DASH • ULTRA FPS)
+-- TEFECİ HUB • BLOX FRUITS (NO-STOP V3/V4 • SAFE UI • 14+ LANG • 360° AIM • ALWAYS DASH • ULTRA FPS)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Stats = game:GetService("Stats")
+local UserInputService = game:GetService("UserInputService")
 local VIM = game:GetService("VirtualInputManager")
 local VirtualUser = game:GetService("VirtualUser")
 local Workspace = game:GetService("Workspace")
@@ -402,7 +403,7 @@ local function doSmartJump()
 	if Config.PauseInSafeZone and State.InSafeZone then return end
 	local now = tick(); if not State.Running or (now - State.LastJump) < 0.65 then return end
 	local hum = getHum(LP and LP.Character); if not hum or hum.Health <= 0 or hum.Sit then return end
-	State.LastJump = now; hum.Jump = true; pressKey(SkillKeyCodes.Space, 0.05)
+	State.LastJump = now; hum.Jump = true
 end
 
 local function doSmartGameDash(reason, threatModel)
@@ -429,7 +430,7 @@ local function doSmartGameDash(reason, threatModel)
 			end
 		end
 	end
-	pressKey(SkillKeyCodes.Q, 0.06)
+	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.Q, 0.06) end
 	local tg = PG and PG:FindFirstChild("TouchGui"); local db = tg and tg:FindFirstChild("Dash", true)
 	if db and db:IsA("GuiButton") then fireGuiSignal(db.Activated); fireGuiSignal(db.MouseButton1Click) end
 end
@@ -535,7 +536,7 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	end
 end
 
--- REAL HAKI / INSTINCT / V3 / V4 (ALL LANGUAGES)
+-- SILENT NO-STOP HAKI / INSTINCT / V3 / V4 (DOES NOT INTERRUPT WALKING)
 local function isInstinctActive()
 	local char = LP and LP.Character; if not char then return false end
 	if char:GetAttribute("Observation") == true or char:GetAttribute("Ken") == true then return true end
@@ -581,15 +582,18 @@ local function isRaceV4Ready(char)
 end
 
 local function activateRaceV4(char, hum)
+	local prevTool = char:FindFirstChildOfClass("Tool")
 	local t = findAwakeningTool(char)
 	if t then
 		pcall(function()
+			local rf = t:FindFirstChildOfClass("RemoteFunction"); if rf then rf:InvokeServer(true) end
 			if t.Parent ~= char and hum then hum:EquipTool(t) end
 			t:Activate()
-			local rf = t:FindFirstChildOfClass("RemoteFunction"); if rf then rf:InvokeServer(true) end
+			if prevTool and prevTool ~= t and hum then task.delay(0.15, function() pcall(function() if prevTool.Parent then hum:EquipTool(prevTool) end end) end end
 		end)
+	elseif not UserInputService.TouchEnabled then
+		pressKey(SkillKeyCodes.Y, 0.10)
 	end
-	pressKey(SkillKeyCodes.Y, 0.12)
 	local tg = PG and PG:FindFirstChild("TouchGui")
 	if tg then
 		for _, btn in ipairs(tg:GetDescendants()) do
@@ -618,13 +622,12 @@ local function stepHakiRaceAndPvP()
 		if wantKen and not kenActive and commE then pcall(function() commE:FireServer("Ken", true) end) elseif not wantKen and kenActive and commE then pcall(function() commE:FireServer("Ken", false) end) end
 	elseif Config.AutoInstinct and not kenActive and (now - State.LastKenTry >= 2.5) then
 		State.LastKenTry = now; if commE then pcall(function() commE:FireServer("Ken", true) end) end
-		task.delay(0.15, function() if State.Running and Config.AutoInstinct and not isInstinctActive() then pressKey(SkillKeyCodes.E, 0.06) end end)
 	end
 
+	-- V3 sessiz remote ile tetiklenir, yurumeyi asla kesmez
 	if Config.AutoRaceV3 and (now - State.LastV3 >= 3.0) then
 		State.LastV3 = now
 		if commE then pcall(function() commE:FireServer("ActivateAbility") end) end
-		pressKey(SkillKeyCodes.T, 0.06)
 	end
 	if Config.AutoRaceV4 and (now - State.LastV4 >= 1.2) then
 		local transformed = char:FindFirstChild("RaceTransformed") ~= nil or char:GetAttribute("RaceTransformed") == true
@@ -686,7 +689,7 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	equipSelectedWeapon(forceToolType)
 	task.delay(0.03, function()
 		if not State.Running or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return end
-		pressKey(kc, 0.08)
+		if not UserInputService.TouchEnabled then pressKey(kc, 0.08) end
 		local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
 		if sk then for _, d in ipairs(sk:GetChildren()) do if (d:IsA("TextButton") or d:IsA("ImageButton")) and (d.Name == keyStr or string.find(d.Name, "^" .. keyStr)) then fireGuiSignal(d.MouseButton1Down); fireGuiSignal(d.Activated); task.delay(0.08, function() fireGuiSignal(d.MouseButton1Up) end) end end end
 	end)
@@ -811,7 +814,7 @@ end
 
 -- WINDUI WINDOW (PROTECTED WITH uiSafe SO ALL TABS ALWAYS RENDER)
 local function uiSafe(fn) local ok, res = pcall(fn); return ok and res or nil end
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "14+ Lang • Real V3/V4 • 360° • Ultra FPS", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "No-Stop V3/V4 • 14+ Lang • 360° • Ultra FPS", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -876,8 +879,8 @@ Controls.AutoBusoHaki = uiSafe(function() return TabHaki:Toggle({ Title = "Auto 
 Controls.AutoInstinct = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Instinct (Ken Always On)", Value = Config.AutoInstinct, Callback = function(v) Config.AutoInstinct = v; scheduleAutoSave() end }) end)
 Controls.SmartKenTrick = uiSafe(function() return TabHaki:Toggle({ Title = "Smart Ken Trick", Value = Config.SmartKenTrick, Callback = function(v) Config.SmartKenTrick = v; scheduleAutoSave() end }) end)
 Controls.HideInstinctUI = uiSafe(function() return TabHaki:Toggle({ Title = "Hide Instinct UI & Blur", Value = Config.HideInstinctUI, Callback = function(v) Config.HideInstinctUI = v; if v then applyHideInstinctUI() end; scheduleAutoSave() end }) end)
-Controls.AutoRaceV3 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V3 (CommE + T)", Value = Config.AutoRaceV3, Callback = function(v) Config.AutoRaceV3 = v; scheduleAutoSave() end }) end)
-Controls.AutoRaceV4 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V4 (Real Transform)", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v; scheduleAutoSave() end }) end)
+Controls.AutoRaceV3 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V3 (No-Stop Silent)", Value = Config.AutoRaceV3, Callback = function(v) Config.AutoRaceV3 = v; scheduleAutoSave() end }) end)
+Controls.AutoRaceV4 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V4 (No-Stop Real)", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v; scheduleAutoSave() end }) end)
 Controls.HakiCheckInterval = uiSafe(function() return TabHaki:Slider({ Title = "Haki/Race Check (s)", Value = { Min = 0.4, Max = 5.0, Default = Config.HakiCheckInterval }, Step = 0.1, Callback = function(v) Config.HakiCheckInterval = v; scheduleAutoSave() end }) end)
 
 Controls.PauseInSafeZone = uiSafe(function() return TabSafe:Toggle({ Title = "Auto Pause In SafeZone", Value = Config.PauseInSafeZone, Callback = function(v) Config.PauseInSafeZone = v; scheduleAutoSave() end }) end)
