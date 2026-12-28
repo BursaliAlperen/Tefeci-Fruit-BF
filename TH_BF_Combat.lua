@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (NO-STOP V3/V4 • SAFE UI • 14+ LANG • 360° AIM • ALWAYS DASH • ULTRA FPS)
+-- TEFECİ HUB • BLOX FRUITS (0-ERROR • NO-STOP V3/V4 • 14+ LANG • 360° AIM • ALWAYS DASH • ULTRA FPS)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -103,7 +103,7 @@ local State = {
 	InPvP = false, InSafeZone = false, SafeZoneUntil = 0, InCombat = false, Kills = 0,
 	ActiveRival = nil, RivalUntil = 0, ThreatMap = setmetatable({}, { __mode = "k" }),
 	LastDamageTime = 0, KenUntil = 0, CurrentTarget = nil, NearbyEnemyCount = 0,
-	PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, LastJump = 0, LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
+	Fps = 60, PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, LastJump = 0, LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
 	LastSkill = 0, SkillIdx = 1, ComboStepIdx = 1, NextComboAt = 0, DetectedLoadout = "Auto",
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
@@ -394,7 +394,7 @@ local function doFlashStepBehind(targetChar)
 	local tr = getRoot(targetChar); local lr = getRoot(LP and LP.Character); if not tr or not lr then return end
 	local dist = (tr.Position - lr.Position).Magnitude; if dist < 5 or dist > 95 then return end
 	State.LastFlashStep = now; State.FlashOverrideCF = tr.CFrame * CFrame.new(0, 1, Config.FlashStepDist); State.FlashOverrideUntil = now + 0.25; State.Status = "SILENT SORU!"
-	pressKey(SkillKeyCodes.R, 0.06)
+	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.R, 0.06) end
 	local tg = PG and PG:FindFirstChild("TouchGui")
 	if tg then for _, btn in ipairs(tg:GetDescendants()) do if btn:IsA("GuiButton") and (string.find(string.lower(btn.Name), "flash") or string.find(string.lower(btn.Name), "soru")) then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click) end end end
 end
@@ -586,10 +586,17 @@ local function activateRaceV4(char, hum)
 	local t = findAwakeningTool(char)
 	if t then
 		pcall(function()
-			local rf = t:FindFirstChildOfClass("RemoteFunction"); if rf then rf:InvokeServer(true) end
+			local rf = t:FindFirstChildOfClass("RemoteFunction")
+			if rf then rf:InvokeServer(true) end
 			if t.Parent ~= char and hum then hum:EquipTool(t) end
 			t:Activate()
-			if prevTool and prevTool ~= t and hum then task.delay(0.15, function() pcall(function() if prevTool.Parent then hum:EquipTool(prevTool) end end) end end
+			if prevTool and prevTool ~= t and hum then
+				task.delay(0.15, function()
+					pcall(function()
+						if prevTool.Parent then hum:EquipTool(prevTool) end
+					end)
+				end)
+			end
 		end)
 	elseif not UserInputService.TouchEnabled then
 		pressKey(SkillKeyCodes.Y, 0.10)
@@ -624,7 +631,6 @@ local function stepHakiRaceAndPvP()
 		State.LastKenTry = now; if commE then pcall(function() commE:FireServer("Ken", true) end) end
 	end
 
-	-- V3 sessiz remote ile tetiklenir, yurumeyi asla kesmez
 	if Config.AutoRaceV3 and (now - State.LastV3 >= 3.0) then
 		State.LastV3 = now
 		if commE then pcall(function() commE:FireServer("ActivateAbility") end) end
@@ -814,7 +820,7 @@ end
 
 -- WINDUI WINDOW (PROTECTED WITH uiSafe SO ALL TABS ALWAYS RENDER)
 local function uiSafe(fn) local ok, res = pcall(fn); return ok and res or nil end
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "No-Stop V3/V4 • 14+ Lang • 360° • Ultra FPS", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "0-Error • No-Stop V3/V4 • 14+ Lang • Ultra FPS", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -951,7 +957,7 @@ addConn(RunService.RenderStepped:Connect(function()
 	if not State.Running then return end
 	frames = frames + 1; local now = os.clock()
 	if now - lastTick >= 1 then
-		local fps = math.floor(frames / (now - lastTick) + 0.5); frames = 0; lastTick = now
+		local fps = math.floor(frames / (now - lastTick) + 0.5); State.Fps = fps; frames = 0; lastTick = now
 		local dp = Stats.Network.ServerStatsItem["Data Ping"]; if dp then State.PingMs = math.floor(dp:GetValue() + 0.5) end
 		if Config.AutoLagOptimizer and not Config.LagOptimization and fps > 0 and fps < 35 then
 			State.LowFpsStreak = State.LowFpsStreak + 1
@@ -1036,11 +1042,12 @@ spawnLoop(function()
 	while State.Running do
 		task.wait(0.8); if not State.Running then break end
 		local frz = State.TargetFrozen and " [FROZEN!]" or ""; local rvl = (State.ActiveRival == State.CurrentTarget and State.CurrentTarget ~= nil) and " [RIVAL]" or ""
-		if StatusPara then pcall(function() StatusPara:SetDesc(string.format("%s | PvP: %s | SafeZone: %s | Enemies: %d\nTarget: %s%s%s (%.1fm) | HP: %d | Kills: %d | Ping: %dms",
+		if StatusPara then pcall(function() StatusPara:SetDesc(string.format("%s | PvP: %s | SafeZone: %s | Enemies: %d\nTarget: %s%s%s (%.1fm) | HP: %d | Kills: %d | FPS: %d | Ping: %dms",
 			State.Status, State.InPvP and "ON" or "OFF", State.InSafeZone and "YES" or "NO", State.NearbyEnemyCount,
-			State.TargetName, rvl, frz, State.TargetDist, State.TargetHP, State.Kills, State.PingMs)) end) end
+			State.TargetName, rvl, frz, State.TargetDist, State.TargetHP, State.Kills, State.Fps, State.PingMs)) end) end
 		local c = LP and LP.Character; local buso = c and c:FindFirstChild("HasBuso") ~= nil
 		local v4 = c and (c:FindFirstChild("RaceTransformed") ~= nil or c:GetAttribute("RaceTransformed") == true)
-		if HakiPara then pcall(function() HakiPara:SetDesc(string.format("Buso: %s | Ken: %s | V3: %s | V4: %s", buso and "ACTIVE" or "OFF", Config.SmartKenTrick and "SMART" or (Config.AutoInstinct and "ON" or "OFF"), Config.AutoRaceV3 and "AUTO" or "OFF", v4 and "TRANSFORMED" or (Config.AutoRaceV4 and "READY" or "OFF"))) end) end
+		local v4Status = v4 and "TRANSFORMED" or ((Config.AutoRaceV4 and c and isRaceV4Ready(c)) and "READY" or (Config.AutoRaceV4 and "CHARGING" or "OFF"))
+		if HakiPara then pcall(function() HakiPara:SetDesc(string.format("Buso: %s | Ken: %s | V3: %s | V4: %s\nLang: %s", buso and "ACTIVE" or "OFF", Config.SmartKenTrick and "SMART" or (Config.AutoInstinct and "ON" or "OFF"), Config.AutoRaceV3 and "AUTO" or "OFF", v4Status, tostring(Config.Language))) end) end
 	end
 end)
