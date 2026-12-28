@@ -187,8 +187,12 @@ local function fireGuiButtonOnce(btn)
 end
 local function pressKey(kc, hold)
 	if not kc or not State.Running or isTouchMode() then return false end
-	VIM:SendKeyEvent(true, kc, false, game)
-	task.delay(hold or 0.05, function() if State.Running then VIM:SendKeyEvent(false, kc, false, game) end end)
+	local ok = pcall(function() VIM:SendKeyEvent(true, kc, false, game) end)
+	if not ok then return false end
+	-- Always release the synthetic key, even if the hub unloads during the hold.
+	task.delay(hold or 0.05, function()
+		pcall(function() VIM:SendKeyEvent(false, kc, false, game) end)
+	end)
 	return true
 end
 
@@ -918,7 +922,6 @@ local function getNearbyTargets()
 			return a.hum.Health < b.hum.Health
 		end
 		return a.dist < b.dist
-		return a.dist < b.dist
 	end)
 	return list
 end
@@ -929,15 +932,24 @@ end
 
 local function castSkillNow(keyStr, kc)
 	local key = string.upper(tostring(keyStr or ""))
-	local sentByKeyboard = pressKey(kc, 0.06)
-	refreshSkillCache(false)
-	local btns = State.SkillBtnCache[key]
-	local usable = false
-	if btns then for _, btn in ipairs(btns) do if btn and btn.Parent and isGuiActuallyVisible(btn) then usable = true; break end end end
-	if not sentByKeyboard and not usable then refreshSkillCache(true); btns = State.SkillBtnCache[key] end
-	local fired = false
-	if btns then for _, btn in ipairs(btns) do if fireSkillButtonObj(btn) then fired = true; break end end end
-	local dispatched = sentByKeyboard or fired
+	-- Use exactly one input path: keyboard on desktop, visible skill button on touch.
+	local dispatched = pressKey(kc, 0.06)
+	if not dispatched then
+		refreshSkillCache(false)
+		local btns = State.SkillBtnCache[key]
+		local usable = false
+		if btns then
+			for _, btn in ipairs(btns) do
+				if btn and btn.Parent and isGuiActuallyVisible(btn) then usable = true; break end
+			end
+		end
+		if not usable then refreshSkillCache(true); btns = State.SkillBtnCache[key] end
+		if btns then
+			for _, btn in ipairs(btns) do
+				if fireSkillButtonObj(btn) then dispatched = true; break end
+			end
+		end
+	end
 	if dispatched then State.LastSkillCast = tick() end
 	return dispatched
 end
