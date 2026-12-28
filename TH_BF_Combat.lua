@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (INSTANT PLAYER DETECT • ZERO GC LAG • SMART SAFE ZONE • AUTO V4)
+-- TEFECİ HUB • BLOX FRUITS (DEAD/RESET FIX • 100% SAFE ZONE LOCK • INSTANT DETECT • ZERO LAG)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -79,7 +79,7 @@ local State = {
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	MouseHooked = false, HighlightObj = nil, FOVCircle = nil, FriendCache = {}, AllyCache = {},
-	SafeZoneParts = {}, SafeZoneHooked = false, SafeZoneGui = nil, LastSafeGuiScan = 0, SkillCache = {}, LastSkillScan = 0,
+	SafeZoneParts = {}, SafeZoneHooked = false, SafeZoneGuis = {}, LastSafeGuiScan = 0, SkillCache = {}, LastSkillScan = 0,
 	ESPObjects = setmetatable({}, { __mode = "k" }), OrigHitboxes = setmetatable({}, { __mode = "k" }),
 	Conns = {}, Threads = {}, LagDescConn = nil, OriginalLighting = nil, AutoSaveToken = 0,
 	CfgFolder = "TefeciHub_BF_Configs", CfgLastFile = "TefeciHub_BF_Last.txt", SelectedCfg = "", InputCfgName = "", CfgList = {}, CfgMemory = {},
@@ -88,9 +88,18 @@ local Controls = {}
 
 local function addConn(c) if c and State.Running then table.insert(State.Conns, c) elseif c then pcall(function() c:Disconnect() end) end; return c end
 local function spawnLoop(fn) if not State.Running then return end; local th = task.spawn(function() pcall(fn) end); table.insert(State.Threads, th); return th end
-local function getRoot(c) return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") or c:FindFirstChild("Head") or c.PrimaryPart) or nil end
+local function getRoot(c) return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") or c.PrimaryPart) or nil end
 local function getHum(c) return c and c:FindFirstChildOfClass("Humanoid") or nil end
-local function isAlive(c) local h = getHum(c); return h ~= nil and h.Health > 0 end
+
+local function isAlive(c)
+	if not c or not c.Parent then return false end
+	local h = getHum(c)
+	if not h or h.Health <= 0 or h:GetState() == Enum.HumanoidStateType.Dead then return false end
+	if not getRoot(c) then return false end
+	local plr = Players:GetPlayerFromCharacter(c)
+	if plr and plr.Character ~= c then return false end
+	return true
+end
 
 local function fireGuiSignal(sig)
 	if not sig then return false end
@@ -168,12 +177,12 @@ local function isPositionInSafeZone(pos)
 	for part in pairs(State.SafeZoneParts) do
 		if part and part.Parent then
 			if part:IsA("Part") and part.Shape == Enum.PartType.Ball then
-				local rad = math.max(part.Size.X, part.Size.Y, part.Size.Z) * 0.5 + 5
+				local rad = math.max(part.Size.X, part.Size.Y, part.Size.Z) * 0.5 + 8
 				if (pos - part.Position).Magnitude <= rad then return true end
 			else
 				local rel = part.CFrame:PointToObjectSpace(pos)
 				local half = part.Size * 0.5
-				if math.abs(rel.X) <= half.X + 5 and math.abs(rel.Y) <= half.Y + 35 and math.abs(rel.Z) <= half.Z + 5 then
+				if math.abs(rel.X) <= half.X + 8 and math.abs(rel.Z) <= half.Z + 8 and math.abs(pos.Y - part.Position.Y) <= 80 then
 					return true
 				end
 			end
@@ -184,25 +193,24 @@ local function isPositionInSafeZone(pos)
 	return false
 end
 
-local function findSafeZoneGui()
-	if State.SafeZoneGui and State.SafeZoneGui.Parent then return State.SafeZoneGui end
+local function refreshSafeZoneGuis()
 	local now = tick()
-	if now - State.LastSafeGuiScan < 3 then return nil end
+	if now - State.LastSafeGuiScan < 4 and #State.SafeZoneGuis > 0 then return State.SafeZoneGuis end
 	State.LastSafeGuiScan = now
-	if not PG then return nil end
+	table.clear(State.SafeZoneGuis)
+	if not PG then return State.SafeZoneGuis end
 	local m = PG:FindFirstChild("Main")
 	if m then
 		for _, obj in ipairs(m:GetDescendants()) do
 			if obj:IsA("GuiObject") then
 				local n = string.lower(obj.Name)
-				if n == "safezone" or n == "safe_zone" or (obj:IsA("TextLabel") and string.find(string.lower(obj.Text), "safe zone")) then
-					State.SafeZoneGui = obj
-					return obj
+				if n == "safezone" or n == "safe_zone" then
+					table.insert(State.SafeZoneGuis, obj)
 				end
 			end
 		end
 	end
-	return nil
+	return State.SafeZoneGuis
 end
 
 local function isCharInSafeZone(char)
@@ -215,12 +223,13 @@ local function isCharInSafeZone(char)
 end
 
 local function isLocalPlayerInSafeZone()
-	local szGui = findSafeZoneGui()
-	if szGui and szGui.Visible then
-		if szGui:IsA("TextLabel") then
-			if szGui.TextTransparency < 0.9 and szGui.Text ~= "" then return true end
-		else
-			return true
+	for _, szGui in ipairs(refreshSafeZoneGuis()) do
+		if szGui and szGui.Parent and szGui.Visible then
+			if szGui:IsA("TextLabel") then
+				if szGui.TextTransparency < 0.9 and szGui.Text ~= "" then return true end
+			else
+				return true
+			end
 		end
 	end
 	if LP and LP:GetAttribute("SafeZone") == true then return true end
@@ -240,7 +249,7 @@ end
 
 -- RIVAL & THREAT INTELLIGENCE
 local function markCombatThreat(model, duration, isMainRival)
-	if not model or not model.Parent or not isAlive(model) then return end
+	if not isAlive(model) then return end
 	local plr = Players:GetPlayerFromCharacter(model); if plr and isAllyOrTeammate(plr) then return end
 	local untilT = tick() + (duration or 14)
 	State.ThreatMap[model] = math.max(State.ThreatMap[model] or 0, untilT)
@@ -339,9 +348,9 @@ local function setupSilentMouseHook()
 		oldIndex = env.hookmetamethod(game, "__index", env.newcclosure(function(self, key)
 			if State.Running and not env.checkcaller() and self == mouse then
 				if tick() < State.FlashOverrideUntil and State.FlashOverrideCF and key == "Hit" then return State.FlashOverrideCF end
-				if Config.SilentAim then
+				if Config.SilentAim and not (Config.PauseInSafeZone and State.InSafeZone) then
 					local target = State.CurrentTarget
-					if target and target.Parent and isAlive(target) then
+					if target and isAlive(target) then
 						local tr = getRoot(target); local pred = getPredictedTargetCF(target)
 						if tr and pred then
 							if key == "Hit" then return pred elseif key == "Target" then return tr
@@ -362,7 +371,7 @@ local function setupDynamicCamLock()
 		if not State.Running or not Config.DynamicCamLock then return end
 		if Config.PauseInSafeZone and State.InSafeZone then return end
 		local target = State.CurrentTarget
-		if not target or not target.Parent or not isAlive(target) then return end
+		if not target or not isAlive(target) then return end
 		if Config.CamLockOnlyInCombat and target ~= State.ActiveRival and not (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill) then return end
 
 		local cam = Workspace.CurrentCamera; local tr = getRoot(target); local pred = getPredictedTargetCF(target)
@@ -379,6 +388,7 @@ end
 
 local function doFlashStepBehind(targetChar)
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return end
+	if not isAlive(targetChar) then return end
 	local now = tick(); if not State.Running or (now - State.LastFlashStep) < 1.5 then return end
 	local tr = getRoot(targetChar); local lr = getRoot(LP and LP.Character); if not tr or not lr then return end
 	local dist = (tr.Position - lr.Position).Magnitude; if dist < 5 or dist > 95 then return end
@@ -397,7 +407,7 @@ local function doSmartGameDash(reason, threatModel)
 	State.LastDash = now
 	State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
 
-	local threat = threatModel or State.ActiveRival or State.CurrentTarget
+	local threat = (threatModel and isAlive(threatModel) and threatModel) or (State.ActiveRival and isAlive(State.ActiveRival) and State.ActiveRival) or (State.CurrentTarget and isAlive(State.CurrentTarget) and State.CurrentTarget)
 	local tr = threat and getRoot(threat)
 	if tr then
 		local away = Vector3.new(lr.Position.X - tr.Position.X, 0, lr.Position.Z - tr.Position.Z)
@@ -528,6 +538,7 @@ local function isSkillReady(keyStr)
 end
 
 local function performRealAttack(targetChar, allTargets, forceToolType)
+	if not isAlive(targetChar) then return end
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return end
 	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return end
 	local now = tick(); if now - State.LastAttack < 0.22 then return end; State.LastAttack = now
@@ -540,7 +551,7 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	if regAtk and regAtk:IsA("RemoteEvent") then pcall(function() regAtk:FireServer(0) end) end
 	if regHit and regHit:IsA("RemoteEvent") then
 		local bladeHits = { { targetChar, tRoot } }
-		if type(allTargets) == "table" then for _, m in ipairs(allTargets) do if m ~= targetChar then local r = getRoot(m); if r and (r.Position - lr.Position).Magnitude <= 65 then table.insert(bladeHits, { m, r }) end end end end
+		if type(allTargets) == "table" then for _, m in ipairs(allTargets) do if m ~= targetChar and isAlive(m) then local r = getRoot(m); if r and (r.Position - lr.Position).Magnitude <= 65 then table.insert(bladeHits, { m, r }) end end end end
 		pcall(function() regHit:FireServer(tRoot, bladeHits) end)
 	end
 end
@@ -680,15 +691,19 @@ local function getNearbyTargets()
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return {} end
 	local lc = LP and LP.Character; local lr = getRoot(lc); if not lc or not lr or not isAlive(lc) then return {} end
 	local now = tick()
+
+	-- Oluleri / reset cekenleri ThreatMap'ten ve ActiveRival'dan temizle
+	for m, exp in pairs(State.ThreatMap) do
+		if not isAlive(m) or now > exp then State.ThreatMap[m] = nil end
+	end
 	if State.ActiveRival then
-		if not State.ActiveRival.Parent or not isAlive(State.ActiveRival) or now > State.RivalUntil then
-			if State.ActiveRival.Parent and not isAlive(State.ActiveRival) then
+		if not isAlive(State.ActiveRival) or now > State.RivalUntil then
+			if State.ActiveRival.Parent and getHum(State.ActiveRival) and getHum(State.ActiveRival).Health <= 0 then
 				State.Kills = State.Kills + 1
-				WindUI:Notify({ Title = "Rival Eliminated!", Content = "Yeni hedefe geçiliyor! Toplam Kill: " .. State.Kills, Duration = 2 })
+				WindUI:Notify({ Title = "Target Eliminated!", Content = "Yeni hedefe geçiliyor! Toplam Kill: " .. State.Kills, Duration = 2 })
 			end
 			State.ActiveRival = nil
 		elseif Config.SkipSafeZoneTargets and isCharInSafeZone(State.ActiveRival) and Players:GetPlayerFromCharacter(State.ActiveRival) then
-			WindUI:Notify({ Title = "Safe Zone", Content = "Rakip Safe Zone'a kaçtı, yeni hedef aranıyor!", Duration = 2 })
 			State.ActiveRival = nil
 		end
 	end
@@ -720,17 +735,17 @@ local function getNearbyTargets()
 end
 
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
-	if not State.Running then return false end
+	if not State.Running or not isAlive(targetChar) then return false end
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return false end
 	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return false end
-	if targetChar then markCombatThreat(targetChar, 14, true) end
+	markCombatThreat(targetChar, 14, true)
 	local keyStr = string.upper(tostring(keyName or "Z"))
 	if keyStr == "M1" then performRealAttack(targetChar, { targetChar }, forceToolType); return true end
 	local kc = SkillKeyCodes[keyStr]; if not kc then return false end
 	equipSelectedWeapon(forceToolType)
 	task.delay(0.03, function()
-		if not State.Running then return end
-		if Config.PauseInSafeZone and State.InSafeZone then return end
+		if not State.Running or not isAlive(targetChar) then return end
+		if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return end
 		pressKey(kc, 0.08)
 		local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
 		if sk then
@@ -747,7 +762,7 @@ end
 
 -- TARGET HIGHLIGHT + UNLIMITED DISTANCE PLAYER / ENEMY / NPC ESP
 local function updateTargetHighlight(targetModel, isRival)
-	if not Config.TargetHighlight or not targetModel or not targetModel.Parent then if State.HighlightObj then pcall(function() State.HighlightObj:Destroy() end); State.HighlightObj = nil end; return end
+	if not Config.TargetHighlight or not targetModel or not isAlive(targetModel) then if State.HighlightObj then pcall(function() State.HighlightObj:Destroy() end); State.HighlightObj = nil end; return end
 	if not State.HighlightObj or not State.HighlightObj.Parent then
 		local hl = Instance.new("Highlight"); hl.Name = "TefeciTargetHL"; hl.FillTransparency = 0.72; hl.OutlineTransparency = 0; hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
 		hl.Parent = (type(gethui) == "function" and gethui()) or CoreGui; State.HighlightObj = hl
@@ -906,7 +921,7 @@ local function deleteConfigNamed(rawName)
 end
 
 -- WINDUI WINDOW
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Instant Lock • Zero Lag • Smart Safe", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Dead Fix • Safe Lock • Instant • Zero Lag", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -1082,9 +1097,16 @@ addConn(RunService.RenderStepped:Connect(function()
 	end
 end))
 
--- INSTANT PLAYER PROXIMITY LOCK + ANTI-STUN ON HEARTBEAT (0.01s REACTION, ZERO GC)
+-- INSTANT PLAYER PROXIMITY LOCK + DEAD/RESET CLEANUP + ANTI-STUN ON HEARTBEAT
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
+	if State.CurrentTarget and not isAlive(State.CurrentTarget) then
+		State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil)
+	end
+	if State.ActiveRival and not isAlive(State.ActiveRival) then
+		State.ActiveRival = nil
+	end
+
 	local lc = LP and LP.Character; local hum = getHum(lc); local lr = getRoot(lc)
 	if not lc or not hum or not lr or hum.Health <= 0 then return end
 
@@ -1097,7 +1119,6 @@ addConn(RunService.Heartbeat:Connect(function()
 		end
 	end
 
-	-- Aninda yakin oyuncu algilama ve kilitleme
 	if (Config.TargetType == "Players" or Config.TargetType == "Both") and Config.PrioritizePlayers and not (Config.PauseInSafeZone and State.InSafeZone) then
 		local bestPlrChar, bestDist = nil, Config.AttackRange
 		for _, plr in ipairs(Players:GetPlayers()) do
@@ -1131,7 +1152,7 @@ spawnLoop(function()
 				applyHitboxExpander({}); updateTargetHighlight(nil); State.CurrentTarget = nil; State.Status = "SAFE ZONE • PROTECTED"
 			else
 				local targets = getNearbyTargets(); applyHitboxExpander(targets); local top = targets[1]
-				if top then
+				if top and isAlive(top.model) then
 					local target = top.model; State.CurrentTarget = target; State.TargetName = target.Name
 					State.TargetDist = math.floor(top.dist * 10 + 0.5) / 10; State.TargetHP = math.floor(top.hum.Health + 0.5); State.TargetFrozen = top.frozen
 					updateTargetHighlight(target, top.isRival)
