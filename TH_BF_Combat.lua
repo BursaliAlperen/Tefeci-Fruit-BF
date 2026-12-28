@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (100% FREE MOVEMENT • REAL ANIMATIONS • SILENT MOUSE AIM • RIVAL AI)
+-- TEFECİ HUB • BLOX FRUITS (DYNAMIC CAM LOCK • 100% FREE MOVE • REAL ANIM • SILENT • RIVAL AI)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -11,7 +11,7 @@ local Workspace = game:GetService("Workspace")
 
 local LP = Players.LocalPlayer or (Players:GetPropertyChangedSignal("LocalPlayer"):Wait() and Players.LocalPlayer)
 local PG = LP and (LP:FindFirstChild("PlayerGui") or LP:WaitForChild("PlayerGui", 10))
-local HUB_TAG = "_TefeciHub_BF_PvP_Cleanup"
+local HUB_TAG, CAM_BIND = "_TefeciHub_BF_PvP_Cleanup", "TefeciDynamicCamLock"
 
 local env = (type(getgenv) == "function" and getgenv()) or _G
 if type(env[HUB_TAG]) == "function" then pcall(env[HUB_TAG]) end
@@ -57,15 +57,16 @@ local Config = {
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = false, DashHealthThreshold = 45,
 	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14, ShowFOV = false, FOVRadius = 150,
+	DynamicCamLock = false, CamSmoothness = 0.28, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.60,
-	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.5,
+	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.5,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, PauseInSafeZone = true, AntiStun = false,
-	TargetHighlight = true, PlayerESP = false, EnemyESP = false,
+	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
 	AutoLagOptimizer = true, LagOptimization = false, AutoSaveConfig = true, AutoLoadConfig = true,
 }
 
 local SkillKeys = { "Z", "X", "C", "V", "F" }
-local SkillKeyCodes = { Z = Enum.KeyCode.Z, X = Enum.KeyCode.X, C = Enum.KeyCode.C, V = Enum.KeyCode.V, F = Enum.KeyCode.F, Q = Enum.KeyCode.Q, R = Enum.KeyCode.R, Y = Enum.KeyCode.Y }
+local SkillKeyCodes = { Z = Enum.KeyCode.Z, X = Enum.KeyCode.X, C = Enum.KeyCode.C, V = Enum.KeyCode.V, F = Enum.KeyCode.F, Q = Enum.KeyCode.Q, R = Enum.KeyCode.R, Y = Enum.KeyCode.Y, E = Enum.KeyCode.E }
 
 local State = {
 	Running = true, IsLoading = false, Status = "STANDBY", TargetName = "None", TargetDist = 0, TargetHP = 0, TargetFrozen = false,
@@ -75,7 +76,7 @@ local State = {
 	PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
 	LastSkill = 0, SkillIdx = 1, ComboStepIdx = 1, NextComboAt = 0, DetectedLoadout = "Auto",
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
-	LastHakiCheck = 0, LastBusoTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
+	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	MouseHooked = false, HighlightObj = nil, FOVCircle = nil, FriendCache = {},
 	ESPObjects = setmetatable({}, { __mode = "k" }), OrigHitboxes = setmetatable({}, { __mode = "k" }),
 	Conns = {}, Threads = {}, LagDescConn = nil, OriginalLighting = nil, AutoSaveToken = 0,
@@ -199,7 +200,7 @@ local function applyAdvancedLagOptimizer(enabled)
 	State.LagDescConn = addConn(Workspace.DescendantAdded:Connect(function(d) if State.Running and Config.LagOptimization then optimizeInstance(d) end end))
 end
 
--- FREEZE, CLEAN SILENT MOUSE HOOK (NO MOVEMENT/ANIMATION BREAK), FLASH STEP & HITBOX
+-- FREEZE, SILENT MOUSE HOOK, DYNAMIC CAMERA LOCK, FLASH STEP & HITBOX
 local function isTargetStunnedOrFrozen(model)
 	if not model or not model.Parent then return false end
 	local r = getRoot(model); local h = getHum(model); if not r or not h then return false end
@@ -212,7 +213,7 @@ end
 local function getPredictedTargetCF(targetChar)
 	local tr = getRoot(targetChar); if not tr then return nil end
 	local vel = Vector3.zero; pcall(function() vel = tr.AssemblyLinearVelocity end)
-	return CFrame.new(tr.Position + (vel * Config.SilentAimPrediction))
+	return CFrame.new(tr.Position + (vel * Config.SilentAimPrediction) + Vector3.new(0, 0.5, 0))
 end
 
 local function setupSilentMouseHook()
@@ -229,8 +230,7 @@ local function setupSilentMouseHook()
 					if target and target.Parent and isAlive(target) then
 						local tr = getRoot(target); local pred = getPredictedTargetCF(target)
 						if tr and pred then
-							if key == "Hit" then return pred
-							elseif key == "Target" then return tr
+							if key == "Hit" then return pred elseif key == "Target" then return tr
 							elseif key == "UnitRay" then local cam = Workspace.CurrentCamera; if cam then return Ray.new(cam.CFrame.Position, (pred.Position - cam.CFrame.Position).Unit) end end
 						end
 					end
@@ -240,6 +240,27 @@ local function setupSilentMouseHook()
 		end))
 	end)
 	if hooked then State.MouseHooked = true end
+end
+
+local function setupDynamicCamLock()
+	pcall(function() RunService:UnbindFromRenderStep(CAM_BIND) end)
+	RunService:BindToRenderStep(CAM_BIND, Enum.RenderPriority.Camera.Value + 5, function()
+		if not State.Running or not Config.DynamicCamLock then return end
+		if Config.PauseInSafeZone and State.InSafeZone then return end
+		local target = State.CurrentTarget
+		if not target or not target.Parent or not isAlive(target) then return end
+		if Config.CamLockOnlyInCombat and target ~= State.ActiveRival and not (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill) then return end
+
+		local cam = Workspace.CurrentCamera; local tr = getRoot(target); local pred = getPredictedTargetCF(target)
+		if cam and tr and pred then
+			local velMag = 0; pcall(function() velMag = tr.AssemblyLinearVelocity.Magnitude end)
+			local dist = (pred.Position - cam.CFrame.Position).Magnitude
+			local dynBoost = math.clamp((velMag / 140) + (dist < 25 and 0.12 or 0), 0, 0.35)
+			local alpha = math.clamp(Config.CamSmoothness + dynBoost, 0.08, 1.0)
+			local goal = CFrame.lookAt(cam.CFrame.Position, pred.Position)
+			cam.CFrame = (alpha >= 0.96) and goal or cam.CFrame:Lerp(goal, alpha)
+		end
+	end)
 end
 
 local function doFlashStepBehind(targetChar)
@@ -361,17 +382,71 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	end
 end
 
+-- INSTINCT (KEN) DETECT + UI HIDE + HAKI/RACE
+local function isInstinctActive()
+	local char = LP and LP.Character
+	if not char then return false end
+	if char:GetAttribute("Observation") == true or char:GetAttribute("Ken") == true then return true end
+	local main = PG and PG:FindFirstChild("Main")
+	if main then
+		if main:FindFirstChild("ObservationActive") then return true end
+		local dodge = main:FindFirstChild("Dodge", true)
+		if dodge and dodge:IsA("GuiObject") and dodge.Visible then return true end
+	end
+	for _, eff in ipairs(Lighting:GetChildren()) do
+		local n = string.lower(eff.Name)
+		if (eff:IsA("BlurEffect") or eff:IsA("ColorCorrectionEffect")) and eff.Enabled and (string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge")) then
+			return true
+		end
+	end
+	return false
+end
+
+local function applyHideInstinctUI()
+	if not Config.HideInstinctUI then return end
+	for _, container in ipairs({ Lighting, Workspace.CurrentCamera }) do
+		if container then
+			for _, eff in ipairs(container:GetChildren()) do
+				if eff:IsA("BlurEffect") or eff:IsA("ColorCorrectionEffect") then
+					local n = string.lower(eff.Name)
+					if string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge") or string.find(n, "blur") then
+						pcall(function() eff.Enabled = false end)
+					end
+				end
+			end
+		end
+	end
+	if PG then
+		for _, gui in ipairs(PG:GetDescendants()) do
+			if gui:IsA("GuiObject") then
+				local n = string.lower(gui.Name)
+				if string.find(n, "observation") or string.find(n, "kenblur") or string.find(n, "vignette") or n == "dodge" or n == "observationactive" then
+					pcall(function() gui.Visible = false end)
+				end
+			end
+		end
+	end
+end
+
 local function stepHakiRaceAndPvP()
-	local now = tick(); if now - State.LastHakiCheck < Config.HakiCheckInterval then return end; State.LastHakiCheck = now
+	local now = tick()
+	if Config.HideInstinctUI then applyHideInstinctUI() end
+	if now - State.LastHakiCheck < Config.HakiCheckInterval then return end
+	State.LastHakiCheck = now
 	local char = LP and LP.Character; if not char or not isAlive(char) then return end
 	local commF, commE = getCommF(), getCommE()
 	if Config.AutoEnablePvP and not State.InPvP and (now - State.LastPvPTry >= 3.0) then State.LastPvPTry = now; if commF then pcall(function() commF:InvokeServer("EnablePvp") end) end end
 	if Config.AutoBusoHaki and not char:FindFirstChild("HasBuso") and (now - State.LastBusoTry >= 3.0) then State.LastBusoTry = now; if commF then pcall(function() commF:InvokeServer("Buso") end) end end
-	local obs = PG and PG:FindFirstChild("Main"); local kenActive = char:GetAttribute("Observation") == true or (obs and obs:FindFirstChild("ObservationActive") ~= nil)
+	local kenActive = isInstinctActive()
 	if Config.SmartKenTrick then
 		local wantKen = now < State.KenUntil
-		if wantKen and not kenActive and commE then pcall(function() commE:FireServer("Ken", true) end) elseif not wantKen and kenActive and commE then pcall(function() commE:FireServer("Ken", false) end) end
-	elseif Config.AutoInstinct and not kenActive and commE then pcall(function() commE:FireServer("Ken", true) end) end
+		if wantKen and not kenActive and commE then pcall(function() commE:FireServer("Ken", true) end)
+		elseif not wantKen and kenActive and commE then pcall(function() commE:FireServer("Ken", false) end) end
+	elseif Config.AutoInstinct and not kenActive and (now - State.LastKenTry >= 2.5) then
+		State.LastKenTry = now
+		if commE then pcall(function() commE:FireServer("Ken", true) end) end
+		task.delay(0.15, function() if State.Running and Config.AutoInstinct and not isInstinctActive() then pressKey(SkillKeyCodes.E, 0.06) end end)
+	end
 	if Config.AutoRaceV3 and (now - State.LastV3 >= 3.0) then State.LastV3 = now; if commE then pcall(function() commE:FireServer("ActivateAbility") end) end end
 	if Config.AutoRaceV4 and (now - State.LastV4 >= 2.5) then
 		local transformed = char:FindFirstChild("RaceTransformed") ~= nil or char:GetAttribute("RaceTransformed") == true
@@ -450,7 +525,7 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	return true
 end
 
--- TARGET HIGHLIGHT + ESP
+-- TARGET HIGHLIGHT + PLAYER / ENEMY / NPC ESP
 local function updateTargetHighlight(targetModel, isRival)
 	if not Config.TargetHighlight or not targetModel or not targetModel.Parent then if State.HighlightObj then pcall(function() State.HighlightObj:Destroy() end); State.HighlightObj = nil end; return end
 	if not State.HighlightObj or not State.HighlightObj.Parent then
@@ -465,7 +540,7 @@ end
 local function removeESP(model) local gui = State.ESPObjects[model]; if gui then pcall(function() gui:Destroy() end) end; State.ESPObjects[model] = nil end
 local function createESP(model, root, isPlayer)
 	local gui = Instance.new("BillboardGui"); gui.Name = "TefeciBF_ESP"; gui.Size = UDim2.fromOffset(135, 24); gui.StudsOffset = Vector3.new(0, 3.2, 0)
-	gui.MaxDistance = 1200; gui.AlwaysOnTop = true; gui.LightInfluence = 0; gui.Adornee = root; gui.Parent = (type(gethui) == "function" and gethui()) or CoreGui
+	gui.MaxDistance = 2500; gui.AlwaysOnTop = true; gui.LightInfluence = 0; gui.Adornee = root; gui.Parent = (type(gethui) == "function" and gethui()) or CoreGui
 	local lbl = Instance.new("TextLabel"); lbl.Name = "InfoLabel"; lbl.Size = UDim2.new(1, 0, 0, 14); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamBold
 	lbl.TextSize = 10; lbl.TextStrokeTransparency = 0.6; lbl.TextColor3 = isPlayer and Color3.fromRGB(255, 110, 110) or Color3.fromRGB(130, 220, 255); lbl.Text = model.Name; lbl.Parent = gui
 	local back = Instance.new("Frame"); back.Name = "HealthBack"; back.Position = UDim2.new(0.15, 0, 0, 16); back.Size = UDim2.new(0.7, 0, 0, 3); back.BackgroundColor3 = Color3.fromRGB(30, 30, 30); back.BorderSizePixel = 0; back.Parent = gui
@@ -475,36 +550,66 @@ end
 
 local function updateESP()
 	if not State.Running then return end
-	if not Config.PlayerESP and not Config.EnemyESP then for m in pairs(State.ESPObjects) do removeESP(m) end; return end
+	if not Config.PlayerESP and not Config.EnemyESP and not Config.NpcESP then for m in pairs(State.ESPObjects) do removeESP(m) end; return end
 	local lr = getRoot(LP and LP.Character); if not lr then return end; local seen = {}
+
 	if Config.PlayerESP then
+		local charsFolder = Workspace:FindFirstChild("Characters")
 		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= LP and plr.Character and isAlive(plr.Character) and not isAllyOrTeammate(plr) then
-				local r = getRoot(plr.Character); local h = getHum(plr.Character)
-				if r and h and (r.Position - lr.Position).Magnitude <= 1200 then
-					seen[plr.Character] = true; local gui = State.ESPObjects[plr.Character]; if not gui or not gui.Parent then gui = createESP(plr.Character, r, true) end
-					local tag = (plr.Character == State.ActiveRival and " [RIVAL]" or "") .. (isTargetStunnedOrFrozen(plr.Character) and " [FROZEN]" or "")
-					gui.Adornee = r; gui.InfoLabel.Text = string.format("%s • %.0fm%s", plr.DisplayName, (r.Position - lr.Position).Magnitude, tag)
-					gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1)
+			if plr ~= LP then
+				local char = plr.Character or (charsFolder and charsFolder:FindFirstChild(plr.Name))
+				local isAlly = isAllyOrTeammate(plr)
+				if char and isAlive(char) and (Config.ESPShowAllies or not isAlly) then
+					local r = getRoot(char); local h = getHum(char)
+					if r and h and (r.Position - lr.Position).Magnitude <= 2500 then
+						seen[char] = true; local gui = State.ESPObjects[char]; if not gui or not gui.Parent then gui = createESP(char, r, true) end
+						local tag = (isAlly and " [ALLY]" or "") .. (char == State.ActiveRival and " [RIVAL]" or "") .. (isTargetStunnedOrFrozen(char) and " [FROZEN]" or "")
+						gui.Adornee = r; gui.InfoLabel.TextColor3 = isAlly and Color3.fromRGB(110, 255, 160) or Color3.fromRGB(255, 110, 110)
+						gui.InfoLabel.Text = string.format("%s • %.0fm%s", plr.DisplayName, (r.Position - lr.Position).Magnitude, tag)
+						gui.HealthBack.Visible = true; gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1)
+					end
 				end
 			end
 		end
 	end
+
 	if Config.EnemyESP then
 		local enemies = Workspace:FindFirstChild("Enemies")
 		if enemies then
 			local list = {}
-			for _, npc in ipairs(enemies:GetChildren()) do if isAlive(npc) then local r = getRoot(npc); if r then local d = (r.Position - lr.Position).Magnitude; if d <= 700 then table.insert(list, { m = npc, r = r, d = d }) end end end end
+			for _, npc in ipairs(enemies:GetChildren()) do if isAlive(npc) then local r = getRoot(npc); if r then local d = (r.Position - lr.Position).Magnitude; if d <= 1200 then table.insert(list, { m = npc, r = r, d = d }) end end end end
 			table.sort(list, function(a, b) return a.d < b.d end)
-			for i = 1, math.min(#list, 10) do
+			for i = 1, math.min(#list, 15) do
 				local it = list[i]; local h = getHum(it.m); seen[it.m] = true
 				local gui = State.ESPObjects[it.m]; if not gui or not gui.Parent then gui = createESP(it.m, it.r, false) end
-				gui.Adornee = it.r; gui.InfoLabel.Text = string.format("%s • %.0fm%s", it.m.Name, it.d, isTargetStunnedOrFrozen(it.m) and " [FROZEN]" or "")
-				if h then gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1) end
+				gui.Adornee = it.r; gui.InfoLabel.TextColor3 = Color3.fromRGB(130, 220, 255)
+				gui.InfoLabel.Text = string.format("[Enemy] %s • %.0fm%s", it.m.Name, it.d, isTargetStunnedOrFrozen(it.m) and " [FROZEN]" or "")
+				gui.HealthBack.Visible = true; if h then gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1) end
 			end
 		end
 	end
-	for m in pairs(State.ESPObjects) do if not seen[m] or not m.Parent or not isAlive(m) then removeESP(m) end end
+
+	if Config.NpcESP then
+		local npcs = Workspace:FindFirstChild("NPCs")
+		if npcs then
+			for _, npc in ipairs(npcs:GetChildren()) do
+				if npc:IsA("Model") then
+					local r = getRoot(npc)
+					if r then
+						local d = (r.Position - lr.Position).Magnitude
+						if d <= 1200 then
+							seen[npc] = true; local gui = State.ESPObjects[npc]; if not gui or not gui.Parent then gui = createESP(npc, r, false) end
+							gui.Adornee = r; gui.InfoLabel.TextColor3 = Color3.fromRGB(255, 220, 100)
+							gui.InfoLabel.Text = string.format("[NPC] %s • %.0fm", npc.Name, d)
+							gui.HealthBack.Visible = false
+						end
+					end
+				end
+			end
+		end
+	end
+
+	for m in pairs(State.ESPObjects) do if not seen[m] or not m.Parent then removeESP(m) end end
 end
 
 -- FIXED SAVE / LOAD + OTO CONFIG İSİMLENDİRME
@@ -585,10 +690,10 @@ local function deleteConfigNamed(rawName)
 end
 
 -- WINDUI WINDOW
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Free Move • Real Anim • Silent", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Dyn Cam • Free Move • Rival AI", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
-local TabSkills = Window:Tab({ Title = "Silent & ESP", Icon = "crosshair" })
+local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
 local TabHaki   = Window:Tab({ Title = "Haki & V3/V4", Icon = "shield" })
 local TabSafe   = Window:Tab({ Title = "Safe & Ally", Icon = "zap" })
 local TabSystem = Window:Tab({ Title = "System", Icon = "settings" })
@@ -597,6 +702,14 @@ local StatusPara = TabCombat:Paragraph({ Title = "Combat Status", Desc = "STANDB
 local HakiPara   = TabHaki:Paragraph({ Title = "Haki & Race Status", Desc = "Buso: OFF | V4: OFF" })
 Controls.ComboPreview = TabCombo:Paragraph({ Title = "Active Smart Combo", Desc = "" })
 
+TabCombat:Button({ Title = "⚡ Quick Enable All PvP Essentials", Callback = function()
+	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true; Config.SilentAim = true; Config.AutoCombo = true
+	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "AutoCombo" }) do
+		if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end
+	end
+	scheduleAutoSave()
+	WindUI:Notify({ Title = "PvP Mode", Content = "Tüm PvP özellikleri aktif edildi!", Duration = 2.5 })
+end })
 Controls.AutoEnablePvP = TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end })
 Controls.SmartRivalLock = TabCombat:Toggle({ Title = "Ultra Smart Rival Lock (Active Duel)", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil end; scheduleAutoSave() end })
 Controls.AutoAttack = TabCombat:Toggle({ Title = "Auto Attack (Real Anim M1)", Value = Config.AutoAttack, Callback = function(v) Config.AutoAttack = v; scheduleAutoSave() end })
@@ -623,7 +736,10 @@ TabCombo:Button({ Title = "+ Add Combo Step", Callback = function() table.insert
 TabCombo:Button({ Title = "- Remove Last Step", Callback = function() if #State.ComboSteps > 0 then table.remove(State.ComboSteps); State.ComboStepIdx = 1; refreshComboDisplay(); scheduleAutoSave() end end })
 TabCombo:Button({ Title = "Clear All Steps", Callback = function() State.ComboSteps = {}; State.ComboStepIdx = 1; refreshComboDisplay(); scheduleAutoSave() end })
 
-Controls.SilentAim = TabSkills:Toggle({ Title = "Silent Aim (Mouse Hook • Free Cam)", Value = Config.SilentAim, Callback = function(v) Config.SilentAim = v; if v then setupSilentMouseHook() end; scheduleAutoSave() end })
+Controls.DynamicCamLock = TabSkills:Toggle({ Title = "Dynamic Camera Lock (Smooth)", Value = Config.DynamicCamLock, Callback = function(v) Config.DynamicCamLock = v; scheduleAutoSave() end })
+Controls.CamSmoothness = TabSkills:Slider({ Title = "Camera Lock Smoothness", Value = { Min = 0.08, Max = 1.0, Default = Config.CamSmoothness }, Step = 0.02, Callback = function(v) Config.CamSmoothness = v; scheduleAutoSave() end })
+Controls.CamLockOnlyInCombat = TabSkills:Toggle({ Title = "CamLock Only In Combat/Attack", Value = Config.CamLockOnlyInCombat, Callback = function(v) Config.CamLockOnlyInCombat = v; scheduleAutoSave() end })
+Controls.SilentAim = TabSkills:Toggle({ Title = "Silent Aim (Mouse Hook)", Value = Config.SilentAim, Callback = function(v) Config.SilentAim = v; if v then setupSilentMouseHook() end; scheduleAutoSave() end })
 Controls.SilentAimPrediction = TabSkills:Slider({ Title = "Silent Aim Prediction", Value = { Min = 0, Max = 0.35, Default = Config.SilentAimPrediction }, Step = 0.01, Callback = function(v) Config.SilentAimPrediction = v; scheduleAutoSave() end })
 Controls.ShowFOV = TabSkills:Toggle({ Title = "Show Silent Aim FOV Circle", Value = Config.ShowFOV, Callback = function(v) Config.ShowFOV = v; scheduleAutoSave() end })
 Controls.FOVRadius = TabSkills:Slider({ Title = "FOV Circle Radius", Value = { Min = 50, Max = 400, Default = Config.FOVRadius }, Step = 10, Callback = function(v) Config.FOVRadius = v; scheduleAutoSave() end })
@@ -635,11 +751,14 @@ Controls.SelectedSkillKey = TabSkills:Dropdown({ Title = "Single Skill Key", Val
 Controls.SkillInterval = TabSkills:Slider({ Title = "Skill Interval (s)", Value = { Min = 0.25, Max = 3.0, Default = Config.SkillInterval }, Step = 0.05, Callback = function(v) Config.SkillInterval = v; scheduleAutoSave() end })
 Controls.TargetHighlight = TabSkills:Toggle({ Title = "Target Highlight (Glow)", Value = Config.TargetHighlight, Callback = function(v) Config.TargetHighlight = v; if not v then updateTargetHighlight(nil) end; scheduleAutoSave() end })
 Controls.PlayerESP = TabSkills:Toggle({ Title = "Player ESP (Rival & Frozen Tag)", Value = Config.PlayerESP, Callback = function(v) Config.PlayerESP = v; updateESP(); scheduleAutoSave() end })
+Controls.ESPShowAllies = TabSkills:Toggle({ Title = "Show Allies in Player ESP", Value = Config.ESPShowAllies, Callback = function(v) Config.ESPShowAllies = v; updateESP(); scheduleAutoSave() end })
 Controls.EnemyESP = TabSkills:Toggle({ Title = "Enemy / Boss ESP", Value = Config.EnemyESP, Callback = function(v) Config.EnemyESP = v; updateESP(); scheduleAutoSave() end })
+Controls.NpcESP = TabSkills:Toggle({ Title = "Friendly / Quest NPC ESP", Value = Config.NpcESP, Callback = function(v) Config.NpcESP = v; updateESP(); scheduleAutoSave() end })
 
 Controls.AutoBusoHaki = TabHaki:Toggle({ Title = "Auto Buso Haki (Aura)", Value = Config.AutoBusoHaki, Callback = function(v) Config.AutoBusoHaki = v; scheduleAutoSave() end })
-Controls.AutoInstinct = TabHaki:Toggle({ Title = "Auto Instinct (Ken Always On)", Value = Config.AutoInstinct, Callback = function(v) Config.AutoInstinct = v; scheduleAutoSave() end })
+Controls.AutoInstinct = TabHaki:Toggle({ Title = "Auto Instinct (Oto İçgüdü Aç)", Value = Config.AutoInstinct, Callback = function(v) Config.AutoInstinct = v; scheduleAutoSave() end })
 Controls.SmartKenTrick = TabHaki:Toggle({ Title = "Smart Ken Trick (Save Dodges)", Value = Config.SmartKenTrick, Callback = function(v) Config.SmartKenTrick = v; scheduleAutoSave() end })
+Controls.HideInstinctUI = TabHaki:Toggle({ Title = "Hide Instinct UI & Blur (İçgüdü UI Gizle)", Value = Config.HideInstinctUI, Callback = function(v) Config.HideInstinctUI = v; if v then applyHideInstinctUI() end; scheduleAutoSave() end })
 Controls.AutoRaceV3 = TabHaki:Toggle({ Title = "Auto Race V3", Value = Config.AutoRaceV3, Callback = function(v) Config.AutoRaceV3 = v; scheduleAutoSave() end })
 Controls.AutoRaceV4 = TabHaki:Toggle({ Title = "Auto Race V4 (Awakening)", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v; scheduleAutoSave() end })
 Controls.HakiCheckInterval = TabHaki:Slider({ Title = "Haki/Race Check (s)", Value = { Min = 0.4, Max = 5.0, Default = Config.HakiCheckInterval }, Step = 0.1, Callback = function(v) Config.HakiCheckInterval = v; scheduleAutoSave() end })
@@ -664,7 +783,7 @@ TabSystem:Button({ Title = "Delete Selected Config", Callback = function() if de
 
 local function unloadHub()
 	if Config.AutoSaveConfig then saveConfigNamed(State.SelectedCfg) end
-	State.Running = false; restoreHitboxes(); updateTargetHighlight(nil)
+	State.Running = false; pcall(function() RunService:UnbindFromRenderStep(CAM_BIND) end); restoreHitboxes(); updateTargetHighlight(nil)
 	if State.FOVCircle then pcall(function() State.FOVCircle:Remove() end); State.FOVCircle = nil end
 	for _, c in ipairs(State.Conns) do pcall(function() c:Disconnect() end) end; State.Conns = {}
 	for _, th in ipairs(State.Threads) do if th and coroutine.status(th) ~= "dead" then pcall(task.cancel, th) end end; State.Threads = {}
@@ -694,7 +813,7 @@ end
 if LP and LP.Character then hookDamageDash(LP.Character) end
 if LP then addConn(LP.CharacterAdded:Connect(function(c) if State.Running then State.ActiveRival = nil; table.clear(State.ThreatMap); task.wait(0.2); hookDamageDash(c) end end)) end
 
-setupSilentMouseHook()
+setupSilentMouseHook(); setupDynamicCamLock()
 if Config.AutoLoadConfig and type(readfile) == "function" and type(isfile) == "function" and isfile(State.CfgLastFile) then
 	local okL, last = pcall(readfile, State.CfgLastFile); if okL and type(last) == "string" then loadConfigNamed(last) end
 end
@@ -765,7 +884,7 @@ spawnLoop(function()
 end)
 
 spawnLoop(function() while State.Running do stepHakiRaceAndPvP(); task.wait(0.35) end end)
-spawnLoop(function() while State.Running do if Config.PlayerESP or Config.EnemyESP then pcall(updateESP) end; task.wait(0.55) end end)
+spawnLoop(function() while State.Running do if Config.PlayerESP or Config.EnemyESP or Config.NpcESP then pcall(updateESP) end; task.wait(0.45) end end)
 spawnLoop(function()
 	while State.Running do
 		task.wait(0.8); if not State.Running then break end
