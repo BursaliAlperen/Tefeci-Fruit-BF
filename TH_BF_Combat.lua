@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (BIG FOV • PVP ON ONLY • SAFE & TRADE LOCK • DEAD FIX • ZERO LAG)
+-- TEFECİ HUB • BLOX FRUITS (100% EXACT SAFE ZONE • BIG FOV • PVP ON ONLY • TRADE LOCK • ZERO LAG)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -79,7 +79,7 @@ local State = {
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	MouseHooked = false, HighlightObj = nil, FOVCircle = nil, FriendCache = {}, AllyCache = {},
-	SafeZoneParts = {}, SafeZoneHooked = false, SafeZoneGuis = {}, LastSafeGuiScan = 0, SkillCache = {}, LastSkillScan = 0,
+	SafeZoneParts = {}, SafeZoneHooked = false, MainTextLabels = {}, MainHooked = false, SkillCache = {}, LastSkillScan = 0,
 	ESPObjects = setmetatable({}, { __mode = "k" }), OrigHitboxes = setmetatable({}, { __mode = "k" }),
 	Conns = {}, Threads = {}, LagDescConn = nil, OriginalLighting = nil, AutoSaveToken = 0,
 	CfgFolder = "TefeciHub_BF_Configs", CfgLastFile = "TefeciHub_BF_Last.txt", SelectedCfg = "", InputCfgName = "", CfgList = {}, CfgMemory = {},
@@ -176,6 +176,23 @@ local function hookSafeZoneFolder()
 	end))
 end
 
+local function hookMainGuiLabels()
+	if State.MainHooked or not PG then return end
+	local m = PG:FindFirstChild("Main")
+	if not m then return end
+	State.MainHooked = true
+	table.clear(State.MainTextLabels)
+	for _, obj in ipairs(m:GetDescendants()) do
+		if obj:IsA("TextLabel") then State.MainTextLabels[obj] = true end
+	end
+	addConn(m.DescendantAdded:Connect(function(obj)
+		if obj:IsA("TextLabel") then State.MainTextLabels[obj] = true end
+	end))
+	addConn(m.DescendantRemoving:Connect(function(obj)
+		State.MainTextLabels[obj] = nil
+	end))
+end
+
 local function isPositionInSafeZone(pos)
 	if not pos then return false end
 	if not State.SafeZoneHooked then hookSafeZoneFolder() end
@@ -211,30 +228,10 @@ local function isGuiActuallyVisible(obj)
 	return false
 end
 
-local function refreshSafeZoneGuis()
-	local now = tick()
-	if now - State.LastSafeGuiScan < 4 and #State.SafeZoneGuis > 0 then return State.SafeZoneGuis end
-	State.LastSafeGuiScan = now
-	table.clear(State.SafeZoneGuis)
-	if not PG then return State.SafeZoneGuis end
-	local m = PG:FindFirstChild("Main")
-	if m then
-		for _, obj in ipairs(m:GetDescendants()) do
-			if obj:IsA("GuiObject") then
-				local n = string.lower(obj.Name)
-				if string.find(n, "safezone") or string.find(n, "safe_zone") or (obj:IsA("TextLabel") and string.find(string.lower(obj.Text), "safe zone")) then
-					table.insert(State.SafeZoneGuis, obj)
-				end
-			end
-		end
-	end
-	return State.SafeZoneGuis
-end
-
 local function isCharInSafeZone(char)
 	if not char then return false end
 	if char:FindFirstChildOfClass("ForceField") then return true end
-	if char:GetAttribute("SafeZone") == true then return true end
+	if char:GetAttribute("SafeZone") == true or char:GetAttribute("InSafeZone") == true then return true end
 	local r = getRoot(char)
 	if r and isPositionInSafeZone(r.Position) then return true end
 	return false
@@ -254,16 +251,20 @@ local function isPlayerPvPEnabled(plr, char)
 end
 
 local function isLocalPlayerInSafeZone()
-	for _, szGui in ipairs(refreshSafeZoneGuis()) do
-		if szGui and szGui.Parent and isGuiActuallyVisible(szGui) then
-			if szGui:IsA("TextLabel") then
-				if szGui.TextTransparency < 0.9 and string.find(string.lower(szGui.Text), "safe") ~= nil then return true end
-			else
-				return true
+	if not State.MainHooked then hookMainGuiLabels() end
+	for lbl in pairs(State.MainTextLabels) do
+		if lbl and lbl.Parent then
+			if lbl.Visible and lbl.TextTransparency < 0.9 then
+				local txt = string.lower(lbl.Text)
+				if string.find(txt, "safe zone") or txt == "safezone" then
+					if isGuiActuallyVisible(lbl) then return true end
+				end
 			end
+		else
+			State.MainTextLabels[lbl] = nil
 		end
 	end
-	if LP and LP:GetAttribute("SafeZone") == true then return true end
+	if LP and (LP:GetAttribute("SafeZone") == true or LP:GetAttribute("InSafeZone") == true) then return true end
 	if isCharInSafeZone(LP and LP.Character) then return true end
 	return false
 end
@@ -958,7 +959,7 @@ local function deleteConfigNamed(rawName)
 end
 
 -- WINDUI WINDOW
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Big FOV • PvP ON Only • Trade & Safe Lock", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Exact Safe • Big FOV • PvP ON Only", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -1063,11 +1064,12 @@ end
 env[HUB_TAG] = unloadHub
 TabSystem:Button({ Title = "Unload Hub", Callback = unloadHub })
 
--- MANDATORY STARTUP LAG OPTIMIZER + SAFE ZONE HOOK + ANTI-AFK
+-- MANDATORY STARTUP LAG OPTIMIZER + SAFE ZONE & MAIN GUI HOOK + ANTI-AFK
 Config.LagOptimization = true
 pcall(function() Controls.LagOptimization:Set(true) end)
 applyAdvancedLagOptimizer(true)
 hookSafeZoneFolder()
+hookMainGuiLabels()
 
 if LP then
 	addConn(LP.Idled:Connect(function()
