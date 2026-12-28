@@ -104,13 +104,13 @@ local Config = {
 	AutoPunishFrozen = false, AutoAirPvP = false, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = false, AutoMultiJump = false,
 	AutoCriticalEscape = false, CriticalHPPercent = 25, AutoSkillEvade = false, DashHealthThreshold = 50,
-	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14,
+	HitboxExpander = false, HitboxSize = 12, SilentAim = false, SilentAimPrediction = 0.14,
 	DynamicCamLock = false, CamSmoothness = 0.28, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.45,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.0,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = false,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
-	AutoLagOptimizer = false, LagOptimization = false, DynamicFPSScaler = false, AutoSaveConfig = true, AutoLoadConfig = true,
+	AutoLagOptimizer = false, LagOptimization = false, DynamicFPSScaler = false, AutoSaveConfig = true, AutoLoadConfig = false,
 }
 
 local SkillKeys = { "Z", "X", "C", "V", "F" }
@@ -1150,8 +1150,8 @@ local HakiPara   = uiSafe(function() return TabHaki:Paragraph({ Title = "Haki & 
 Controls.ComboPreview = uiSafe(function() return TabCombo:Paragraph({ Title = "Active Skill Combo", Desc = "" }) end)
 
 uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable Skill PvP (No M1)", Callback = function()
-	Config.NoM1 = false; Config.AutoAttack = false; Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.SilentAim = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true; Config.AutoCriticalEscape = true; Config.AutoAirPvP = true
-	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "SilentAim", "AutoCombo", "AutoSmartDash", "AutoMultiJump", "AutoCriticalEscape", "AutoAirPvP" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
+	Config.NoM1 = false; Config.AutoAttack = false; Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.SilentAim = false; Config.AutoCombo = false; Config.AutoSmartDash = false; Config.AutoMultiJump = false; Config.AutoCriticalEscape = false; Config.AutoAirPvP = false; Config.AutoSkillEvade = false; Config.AutoPunishFrozen = false; Config.AutoFlashStepBehind = false
+	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
 	if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end
 	generateBestComboForLoadout(); scheduleAutoSave(); WindUI:Notify({ Title = "Skill PvP", Content = "AI v2 + Survival + Mobile Fix enabled!", Duration = 2.5 })
 end }) end)
