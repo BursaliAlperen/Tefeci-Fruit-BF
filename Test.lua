@@ -1,4 +1,4 @@
--- TEFECİ HUB • SHOGUNS REİGN (WindUI AAA Edition • Instant Auto Parry • Auto Save/Load • Auto Real Lag Optimizer)
+-- TEFECİ HUB • SHOGUNS REİGN (WindUI AAA • Zero-Lag UI • Instant Parry • Race-Only QuickBar • Auto LagOpt)
 local ContentProvider = game:GetService("ContentProvider")
 local CoreGui = game:GetService("CoreGui")
 local GuiService = game:GetService("GuiService")
@@ -20,9 +20,7 @@ local HUB_TAG = "_TefeciHub_SR_Full_Cleanup"
 -- EXECUTOR UYUMLULUK KATMANI
 -- ============================================================================
 local function safeCall(fn, ...)
-	if type(fn) ~= "function" then
-		return nil
-	end
+	if type(fn) ~= "function" then return nil end
 	local ok, res = pcall(fn, ...)
 	return ok and res or nil
 end
@@ -30,9 +28,7 @@ end
 local function safeGetEnv()
 	if type(getgenv) == "function" then
 		local ok, e = pcall(getgenv)
-		if ok and type(e) == "table" then
-			return e
-		end
+		if ok and type(e) == "table" then return e end
 	end
 	return _G
 end
@@ -43,9 +39,7 @@ if type(env[HUB_TAG]) == "function" then
 end
 
 local function ensureFn(name, fallback)
-	if type(env[name]) ~= "function" then
-		env[name] = fallback
-	end
+	if type(env[name]) ~= "function" then env[name] = fallback end
 end
 
 ensureFn("firesignal", function() end)
@@ -67,21 +61,15 @@ local function safeUIParent()
 end
 
 local function fetchUrl(url)
-	local okHttp, resHttp = pcall(function()
-		return game:HttpGet(url)
-	end)
-	if okHttp and type(resHttp) == "string" and #resHttp > 100 then
-		return resHttp
-	end
+	local okHttp, resHttp = pcall(function() return game:HttpGet(url) end)
+	if okHttp and type(resHttp) == "string" and #resHttp > 100 then return resHttp end
 	local reqFn = (type(request) == "function" and request)
 		or (type(http_request) == "function" and http_request)
 		or (type(env.request) == "function" and env.request)
 		or (syn and type(syn.request) == "function" and syn.request)
 	if reqFn then
 		local okR, r = pcall(reqFn, { Url = url, Method = "GET" })
-		if okR and type(r) == "table" and type(r.Body) == "string" and #r.Body > 100 then
-			return r.Body
-		end
+		if okR and type(r) == "table" and type(r.Body) == "string" and #r.Body > 100 then return r.Body end
 	end
 	return nil
 end
@@ -120,7 +108,7 @@ end
 local TargetConfig = {
 	Window = {
 		Title = "TEFECİ HUB • SHOGUNS REİGN",
-		Author = "Tefeci Hub • AAA Edition",
+		Author = "Tefeci Hub • AAA Zero-Lag",
 		Folder = "TefeciHub_SR",
 		SweepIntervalSeconds = 300,
 	},
@@ -135,6 +123,7 @@ local TargetConfig = {
 		BlockHoldDuration = 0.45,
 		ParryLeadMs = 170,
 		ParryCooldown = 0.22,
+		DashCooldown = 1.1,
 		SkillInterval = 2.5,
 		FishSellLimit = 5,
 		EnergyResetPercent = 15,
@@ -165,7 +154,7 @@ local TargetConfig = {
 		TouchGuiPath = { "TouchGui", "TouchControlFrame", "ContextActionButtons" },
 	},
 	Attributes = {
-		Currency = "Currency", Energy = "Energy", MaxEnergy = "MaxEnergy", Subrole = "Subrole",
+		Currency = "Currency", Energy = "Energy", MaxEnergy = "MaxEnergy", Subrole = "Subrole", Race = "Race",
 		FishSpecies = "FishSpecies", Attacking = "Attacking", IsAttacking = "IsAttacking",
 		Blocking = "Blocking", GuardBroken = "GuardBroken",
 	},
@@ -196,6 +185,7 @@ local TargetConfig = {
 		NonWeaponWords = { "fishing", "rod", "fish", "rice", "onigiri", "tea", "potion", "bandage", "scroll", "lantern", "coin", "ryo" },
 		NonCombatAnimWords = { "idle", "walk", "run", "jump", "fall", "climb", "swim", "sit", "equip", "unequip", "block", "guard", "parry", "stun", "death", "die" },
 		BanditWords = { "bandit", "haydut", "raider", "outlaw", "thug", "rogue", "ronin", "brigand" },
+		NonSkillRowWords = { "block", "parry", "heavy", "dash", "light", "attack", "sprint", "run", "jump", "crouch", "interact", "shiftlock" },
 	},
 }
 
@@ -207,7 +197,11 @@ local function buildDefaultConfig()
 		ParryMode = TargetConfig.Defaults.ParryMode,
 		ParryLeadMs = TargetConfig.Defaults.ParryLeadMs,
 		AutoHeavy = false,
+		AutoLight = false,
+		AutoEquipWeapon = false,
 		AutoSmartDash = false,
+		DashOnAttack = false,
+		DashCooldown = TargetConfig.Defaults.DashCooldown,
 		AutoSkill = false,
 		TargetPriority = TargetConfig.Defaults.TargetPriority,
 
@@ -215,12 +209,13 @@ local function buildDefaultConfig()
 		MeleeRange = TargetConfig.Defaults.MeleeRange,
 		BlockHoldDuration = TargetConfig.Defaults.BlockHoldDuration,
 
-		QuickSkillBar = false,
+		QuickSkillBar = true,
 		SkillMode = TargetConfig.Defaults.SkillMode,
 		SelectedSkillId = "Cycle All",
 		SkillInterval = TargetConfig.Defaults.SkillInterval,
 		BanditESP = false,
-		LagOptimization = true, -- OTO LAG ONLEYİCİ VARSAYILAN AÇIK
+		LagOptimization = true,
+		Disable3DRender = false,
 
 		AutoFishFarm = false,
 		AutoHoverFish = true,
@@ -261,12 +256,14 @@ local State = {
 	BlkUntil = 0,
 	LastParry = 0,
 	LastHeavy = 0,
+	LastLight = 0,
 	LastDash = 0,
 	LastSkill = 0,
 	SkillIdx = 1,
 	LastRoleTry = 0,
 	PingMs = 0,
 	FPS = 60,
+	CurrentRace = "Unknown",
 	SweepCount = 0,
 	NextSweepAt = os.clock() + TargetConfig.Window.SweepIntervalSeconds,
 	TargetName = "None",
@@ -280,6 +277,7 @@ local State = {
 	TrackCooldowns = setmetatable({}, { __mode = "k" }),
 	NPCs = {},
 	NPCSet = setmetatable({}, { __mode = "k" }),
+	NPCRefs = setmetatable({}, { __mode = "k" }),
 	WatchedFolders = setmetatable({}, { __mode = "k" }),
 	BanditCache = setmetatable({}, { __mode = "k" }),
 	HookHums = setmetatable({}, { __mode = "k" }),
@@ -294,6 +292,7 @@ local State = {
 	ESPObjects = setmetatable({}, { __mode = "k" }),
 	QuickBarGui = nil,
 	QuickBarFrame = nil,
+	QuickBarHeader = nil,
 	QuickBarSignature = "",
 	RefreshQuickBar = nil,
 	FishCount = 0, BagValue = 0, CurrentRyo = 0, EnergyPct = 100, RoleLabel = "-", FishStatus = "Idle",
@@ -375,7 +374,7 @@ local function notifyUser(title, message, duration, icon)
 		WindUI:Notify({
 			Title = tostring(title or "TEFECİ HUB"),
 			Content = tostring(message or ""),
-			Duration = duration or 2.8,
+			Duration = duration or 2.5,
 			Icon = icon or "bell",
 		})
 	end)
@@ -429,21 +428,19 @@ local function getPingLead()
 		ms = math.clamp(type(ms) == "number" and ms or 0, 0, 400)
 		State.PingMs = math.floor(ms + 0.5)
 		cachedPingLead = (ms / 1000) * 0.75
-		nextPingSampleAt = now + 2.0
+		nextPingSampleAt = now + 2.5
 	end
 	return cachedPingLead
 end
 
 -- ============================================================================
--- GERÇEK LAG ÖNLEYİCİ (AUTO-START • TERRAIN • LIGHTING • REALTIME VFX)
+-- GERÇEK LAG ÖNLEYİCİ (DONMASIZ BATCH + TERRAIN + LIGHTING + 3D RENDER)
 -- ============================================================================
 local function optimizeInstance(inst)
 	if not inst or not inst.Parent then return end
 	if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Sparkles") then
 		inst.Enabled = false
-		if inst:IsA("ParticleEmitter") or inst:IsA("Trail") then
-			pcall(inst.Clear, inst)
-		end
+		if inst:IsA("ParticleEmitter") or inst:IsA("Trail") then pcall(inst.Clear, inst) end
 		LagOpt.OptimizedCount = LagOpt.OptimizedCount + 1
 	elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
 		inst.Enabled = false
@@ -503,18 +500,15 @@ local function applyDeepLagOptimization(enabled)
 				ter.WaterWaveSpeed = LagOpt.Orig.WaterWaveSpeed or 10
 				ter.WaterReflectance = LagOpt.Orig.WaterReflectance or 1
 				ter.WaterTransparency = LagOpt.Orig.WaterTransparency or 0.3
-				if type(sethiddenproperty) == "function" then
-					pcall(sethiddenproperty, ter, "Decoration", true)
-				end
+				if type(sethiddenproperty) == "function" then pcall(sethiddenproperty, ter, "Decoration", true) end
 			end
 		end)
-		pushLog("Lag Önleyici durduruldu")
+		pushLog("Lag Önleyici kapatıldı")
 		return
 	end
 
 	LagOpt.OptimizedCount = 0
 
-	-- 1. Lighting, PostEffects, QualityLevel ve Terrain (3D Çimen dahil) optimizasyonu
 	pcall(function()
 		Lighting.GlobalShadows = false
 		Lighting.FogEnd = 9e9
@@ -530,30 +524,23 @@ local function applyDeepLagOptimization(enabled)
 			ter.WaterWaveSpeed = 0
 			ter.WaterReflectance = 0
 			ter.WaterTransparency = 0
-			if type(sethiddenproperty) == "function" then
-				pcall(sethiddenproperty, ter, "Decoration", false)
-			end
+			if type(sethiddenproperty) == "function" then pcall(sethiddenproperty, ter, "Decoration", false) end
 		end
 	end)
 
-	-- 2. Workspace donmasız (batched) derin tarama
+	-- Kasma/donma yapmayan 50'serli hafif tarama
 	task.spawn(function()
 		local descendants = Workspace:GetDescendants()
 		for i = 1, #descendants do
-			if not State.Running or not Config.LagOptimization or LagOpt.ScanToken ~= myToken then
-				return
-			end
+			if not State.Running or not Config.LagOptimization or LagOpt.ScanToken ~= myToken then return end
 			pcall(optimizeInstance, descendants[i])
-			if i % 150 == 0 then
-				task.wait()
-			end
+			if i % 50 == 0 then task.wait() end
 		end
 		if State.Running and Config.LagOptimization and LagOpt.ScanToken == myToken then
-			pushLog(string.format("Lag Önleyici aktif (%d nesne optimize edildi)", LagOpt.OptimizedCount))
+			pushLog(string.format("Lag Önleyici aktif (%d nesne temizlendi)", LagOpt.OptimizedCount))
 		end
 	end)
 
-	-- 3. Yeni eklenen tüm skill/VFX efektlerini anında yakala
 	LagOpt.Conn = addConn(Workspace.DescendantAdded:Connect(function(desc)
 		if State.Running and Config.LagOptimization then
 			pcall(optimizeInstance, desc)
@@ -562,7 +549,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- COMBAT & INSTANT AUTO PARRY MOTORU
+-- COMBAT & INSTANT AUTO PARRY & DASH MOTORU
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -686,9 +673,7 @@ end
 local function doParry(targetChar)
 	local now = os.clock()
 	if now - State.LastParry < TargetConfig.Defaults.ParryCooldown then return false end
-	if targetChar and State.ParriedUntil[targetChar] and now < State.ParriedUntil[targetChar] then
-		return false
-	end
+	if targetChar and State.ParriedUntil[targetChar] and now < State.ParriedUntil[targetChar] then return false end
 
 	if State.Blocking then
 		releaseBlock()
@@ -708,7 +693,8 @@ end
 
 local function doSmartDash()
 	local now = os.clock()
-	if not State.Running or (now - State.LastDash) < 1.1 then return false end
+	local cd = math.clamp(tonumber(Config.DashCooldown) or 1.1, 0.4, 3.0)
+	if not State.Running or (now - State.LastDash) < cd then return false end
 	releaseBlock()
 	if not State.TouchBtns.Dash then refreshTouchButtons() end
 	local sent = false
@@ -721,7 +707,7 @@ local function doSmartDash()
 		local dk = KeyMap[string.upper(Config.Keys.Dash or "Q")]
 		if dk and pressKeyCode(dk, 0.05) then sent = true end
 	end
-	if sent then State.LastDash = now; State.Status = "SMART DASH" end
+	if sent then State.LastDash = now; State.Status = "DASH" end
 	return sent
 end
 
@@ -743,21 +729,54 @@ local function doHeavy()
 	return sent
 end
 
+local function doLight()
+	local now = os.clock()
+	if not State.Running or State.Blocking or (now - State.LastLight) < 0.32 then return false end
+	local sent = false
+	if CombatRemote and pcall(function() CombatRemote:FireServer("Light") end) then sent = true end
+	if not isMobileMode() then
+		pcall(function()
+			VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
+			task.delay(0.04, function()
+				if State.Running then pcall(function() VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1) end) end
+			end)
+		end)
+		sent = true
+	end
+	if sent then State.LastLight = now; State.Status = "M1" end
+	return sent
+end
+
 local function getRoot(c)
+	local refs = c and State.NPCRefs[c]
+	if refs and refs.Root and refs.Root.Parent == c then return refs.Root end
 	return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c.PrimaryPart) or nil
 end
 
 local function isAlive(c)
-	local h = c and c:FindFirstChildOfClass("Humanoid")
+	local refs = c and State.NPCRefs[c]
+	local h = (refs and refs.Hum and refs.Hum.Parent == c and refs.Hum) or (c and c:FindFirstChildOfClass("Humanoid"))
 	return h ~= nil and h.Health > 0
 end
 
-local function getHeldWeapon()
+local function getHeldWeapon(autoEquip)
 	local c = LP.Character
 	if not c then return nil end
 	for _, ch in ipairs(c:GetChildren()) do
 		if ch:IsA("Tool") and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
 			return ch
+		end
+	end
+	if autoEquip then
+		local bp = LP:FindFirstChildOfClass("Backpack")
+		local hum = c:FindFirstChildOfClass("Humanoid")
+		if bp and hum then
+			for _, ch in ipairs(bp:GetChildren()) do
+				if ch:IsA("Tool") and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
+					pcall(function() hum:EquipTool(ch) end)
+					return ch
+				end
+			end
 		end
 	end
 	return nil
@@ -788,6 +807,10 @@ local function engageGuardForEnemy(eChar, hitSec)
 
 	State.ThreatUntil[eChar] = os.clock() + 0.9
 	local posture = getOwnPostureRatio()
+
+	if Config.DashOnAttack and not Config.AutoParry and not Config.AutoBlock then
+		return doSmartDash()
+	end
 	if Config.AutoSmartDash and (posture >= 0.80 or (LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true)) then
 		return doSmartDash()
 	end
@@ -797,6 +820,8 @@ local function engageGuardForEnemy(eChar, hitSec)
 		return doParry(eChar)
 	elseif Config.AutoBlock then
 		return doBlock(hold, eChar)
+	elseif Config.DashOnAttack then
+		return doSmartDash()
 	end
 	return false
 end
@@ -814,7 +839,7 @@ local function scheduleEnemy(eChar, trk)
 
 	if cd.FeintIds[id] then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
-		if Config.AutoSmartDash then doSmartDash() end
+		if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash() end
 		State.Status = "FEINT"
 		return
 	end
@@ -828,7 +853,7 @@ local function scheduleEnemy(eChar, trk)
 	State.TrackCooldowns[trk] = now
 
 	State.ThreatUntil[eChar] = now + 0.9
-	if not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash then return end
+	if not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack then return end
 
 	local hitSec = cd.HitTimes[id] or 0.24
 
@@ -866,7 +891,7 @@ local function attachEnemy(c)
 	if not State.HookChars[c] then
 		State.HookChars[c] = true
 		local function onAttackAttr()
-			if not State.Running or (not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash) then return end
+			if not State.Running or (not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack) then return end
 			if c:GetAttribute(TargetConfig.Attributes.Attacking) == true or c:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
 				State.ThreatUntil[c] = os.clock() + 1.0
 				engageGuardForEnemy(c, 0.25)
@@ -880,7 +905,9 @@ end
 local function registerPossibleNPC(m)
 	if not State.Running or not m or not m:IsA("Model") or m == LP.Character or Players:GetPlayerFromCharacter(m) then return end
 	local hum = m:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 or not getRoot(m) then return end
+	local root = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Torso") or m.PrimaryPart
+	if not hum or hum.Health <= 0 or not root then return end
+	State.NPCRefs[m] = { Hum = hum, Root = root }
 	if not State.NPCSet[m] then
 		State.NPCSet[m] = true
 		table.insert(State.NPCs, m)
@@ -901,9 +928,7 @@ local function watchEntityContainer(container)
 		if desc:IsA("Model") then
 			task.spawn(function()
 				local h = desc:FindFirstChildOfClass("Humanoid") or desc:WaitForChild("Humanoid", 3)
-				if State.Running and desc.Parent and h then
-					registerPossibleNPC(desc)
-				end
+				if State.Running and desc.Parent and h then registerPossibleNPC(desc) end
 			end)
 		elseif desc:IsA("Humanoid") and desc.Parent and desc.Parent:IsA("Model") then
 			task.defer(function()
@@ -922,6 +947,7 @@ local function refreshNPCs()
 			table.insert(aliveList, m)
 		elseif m then
 			State.NPCSet[m] = nil
+			State.NPCRefs[m] = nil
 		end
 	end
 	State.NPCs = aliveList
@@ -945,20 +971,54 @@ local function refreshNPCs()
 end
 
 -- ============================================================================
--- SKİLLER & QUICK BAR
+-- MEVCUT IRKIN SKİLLERİ + SAĞDAKİ QUICK BAR
 -- ============================================================================
+local function detectPlayerRace()
+	local race = nil
+	local data = LP and LP:FindFirstChild(TargetConfig.Paths.DataFolder)
+	if data then
+		race = data:GetAttribute(TargetConfig.Attributes.Race) or data:GetAttribute("Clan")
+	end
+	if (not race or race == "") and LP.Character then
+		local st = LP.Character:FindFirstChild(TargetConfig.Paths.StatsFolder)
+		race = (st and (st:GetAttribute(TargetConfig.Attributes.Race) or st:GetAttribute("Clan")))
+			or LP.Character:GetAttribute(TargetConfig.Attributes.Race)
+	end
+	State.CurrentRace = (type(race) == "string" and race ~= "") and race or "Active"
+	return State.CurrentRace
+end
+
+local function isRowCurrentRaceSkill(row, id, curRace)
+	if not row or not row:IsA("GuiObject") then return false end
+	if hasAny(id, TargetConfig.CombatData.NonSkillRowWords) then return false end
+
+	-- Gizli veya kilitli satirlari ele (oyun mevcut olmayan irk/silah skillerini gizler)
+	if row.Visible == false then return false end
+	if row:GetAttribute("Locked") == true or row:GetAttribute("Unlocked") == false then return false end
+
+	local rowRace = row:GetAttribute("Race") or row:GetAttribute("RequiredRace") or row:GetAttribute("Clan")
+	if type(rowRace) == "string" and rowRace ~= "" and curRace ~= "Active" then
+		if string.lower(rowRace) ~= string.lower(curRace) then
+			return false
+		end
+	end
+	return true
+end
+
 local function scanCombatButtonsAndSkills()
 	if not AbilityRemote or not AbilityRemote.Parent then AbilityRemote = getRemote(TargetConfig.Paths.CombatCategory, TargetConfig.Paths.AbilityRemote) end
 	if not CombatRemote or not CombatRemote.Parent then CombatRemote = getRemote(TargetConfig.Paths.CombatCategory, TargetConfig.Paths.CombatRemote) end
 	refreshTouchButtons()
 
+	local curRace = detectPlayerRace()
 	local grid = resolvePath(PG, TargetConfig.Paths.AbilitiesGridPath)
 	local found, seen = {}, {}
+
 	if grid then
 		for _, row in ipairs(grid:GetChildren()) do
 			if row:IsA("GuiObject") and string.sub(row.Name, 1, 8) == "Keybind_" then
 				local id = string.sub(row.Name, 9)
-				if id ~= "" and not seen[id] then
+				if id ~= "" and not seen[id] and isRowCurrentRaceSkill(row, id, curRace) then
 					seen[id] = true
 					local cd = row:GetAttribute("Cooldown") or row:GetAttribute("CooldownTime") or 4
 					table.insert(found, { Id = id, Cd = tonumber(cd) or 4, Row = row, Label = id })
@@ -966,6 +1026,21 @@ local function scanCombatButtonsAndSkills()
 			end
 		end
 	end
+
+	-- Mobil / HUD aktif yetenek butonlarindan da eksik varsa ekle (sadece gorunur olanlar)
+	local cab = resolvePath(PG, TargetConfig.Paths.TouchGuiPath)
+	if cab then
+		for _, btn in ipairs(cab:GetChildren()) do
+			if btn:IsA("GuiObject") and btn.Visible then
+				local id = string.match(btn.Name, "^Ability_(.+)$")
+				if id and id ~= "" and not seen[id] and not hasAny(id, TargetConfig.CombatData.NonSkillRowWords) then
+					seen[id] = true
+					table.insert(found, { Id = id, Cd = 4, Row = btn, Label = id })
+				end
+			end
+		end
+	end
+
 	table.sort(found, function(a, b) return a.Id < b.Id end)
 	State.ActiveCombatIds = found
 	State.SkillIdx = math.clamp(State.SkillIdx, 1, math.max(#found, 1))
@@ -979,7 +1054,8 @@ local function scanCombatButtonsAndSkills()
 	end
 
 	if State.QuickBarFrame and State.RefreshQuickBar then
-		local sig = tostring(#found)
+		local sig = curRace .. ":" .. tostring(#found)
+		for _, sk in ipairs(found) do sig = sig .. "|" .. sk.Id end
 		if sig ~= State.QuickBarSignature then
 			State.QuickBarSignature = sig
 			pcall(State.RefreshQuickBar)
@@ -1012,11 +1088,11 @@ local function buildQuickSkillBar(parentGui)
 
 	local qb = Instance.new("Frame")
 	qb.Name = "SlimQuickSkillBar"
-	qb.Size = UDim2.new(0, 148, 0, 122)
+	qb.Size = UDim2.new(0, 146, 0, 148)
 	qb.AnchorPoint = Vector2.new(1, 0.5)
 	qb.Position = UDim2.new(1, -10, 0.5, 0)
-	qb.BackgroundColor3 = Color3.fromRGB(20, 24, 34)
-	qb.BackgroundTransparency = 0.12
+	qb.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
+	qb.BackgroundTransparency = 0.08
 	qb.BorderSizePixel = 0
 	qb.Visible = Config.QuickSkillBar
 	qb.Parent = sg
@@ -1026,9 +1102,20 @@ local function buildQuickSkillBar(parentGui)
 	st.Color = Color3.fromRGB(80, 170, 255)
 	st.Thickness = 1.5
 
+	local hdr = Instance.new("TextLabel")
+	hdr.Size = UDim2.new(1, -10, 0, 18)
+	hdr.Position = UDim2.new(0, 5, 0, 4)
+	hdr.BackgroundTransparency = 1
+	hdr.Font = Enum.Font.GothamBold
+	hdr.TextSize = 10
+	hdr.TextColor3 = Color3.fromRGB(150, 210, 255)
+	hdr.Text = "RACE SKILLS"
+	hdr.Parent = qb
+	State.QuickBarHeader = hdr
+
 	local gridHold = Instance.new("ScrollingFrame")
-	gridHold.Size = UDim2.new(1, -10, 1, -10)
-	gridHold.Position = UDim2.new(0, 5, 0, 5)
+	gridHold.Size = UDim2.new(1, -10, 1, -28)
+	gridHold.Position = UDim2.new(0, 5, 0, 24)
 	gridHold.BackgroundTransparency = 1
 	gridHold.BorderSizePixel = 0
 	gridHold.ScrollBarThickness = 2
@@ -1041,6 +1128,9 @@ local function buildQuickSkillBar(parentGui)
 	gl.Parent = gridHold
 
 	local function render()
+		if State.QuickBarHeader then
+			State.QuickBarHeader.Text = string.upper(State.CurrentRace) .. " (" .. #State.ActiveCombatIds .. ")"
+		end
 		for _, child in ipairs(gridHold:GetChildren()) do
 			if child:IsA("TextButton") then child:Destroy() end
 		end
@@ -1049,6 +1139,7 @@ local function buildQuickSkillBar(parentGui)
 			b.Text = sk.Label or sk.Id
 			b.Font = Enum.Font.GothamBold
 			b.TextSize = 9
+			b.TextTruncate = Enum.TextTruncate.AtEnd
 			b.TextColor3 = Color3.new(1, 1, 1)
 			b.BackgroundColor3 = Color3.fromRGB(36, 44, 64)
 			b.BorderSizePixel = 0
@@ -1086,7 +1177,8 @@ end
 -- ============================================================================
 local function isBanditModel(model)
 	if not model or not model:IsA("Model") then return false end
-	local hum = model:FindFirstChildOfClass("Humanoid")
+	local refs = State.NPCRefs[model]
+	local hum = (refs and refs.Hum) or model:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then return false end
 	local cached = State.BanditCache[model]
 	if cached ~= nil then return cached end
@@ -1172,7 +1264,8 @@ local function updateBanditESP()
 		local gui = State.ESPObjects[model]
 		if not gui or not gui.Parent then gui = createSlimBanditMarker(model, root) end
 		gui.Adornee = root
-		local hum = model:FindFirstChildOfClass("Humanoid")
+		local refs = State.NPCRefs[model]
+		local hum = (refs and refs.Hum) or model:FindFirstChildOfClass("Humanoid")
 		local label = gui:FindFirstChild("DistanceLabel")
 		local fill = gui:FindFirstChild("HealthBack") and gui.HealthBack:FindFirstChild("HealthFill")
 		if hum and label then
@@ -1423,7 +1516,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP
+-- SWEEP & COMBAT STEP (20Hz Hafif Döngü + 0ms Event Parry)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -1434,11 +1527,11 @@ local function runFiveMinuteSweep(reason)
 	countFish()
 	getEnergyPct()
 	if Config.BanditESP then pcall(updateBanditESP) end
-	pushLog(string.format("Sweep (%s) #%d -> NPCs: %d | Skills: %d", tostring(reason or "Auto"), State.SweepCount, #State.NPCs, #State.ActiveCombatIds))
+	pushLog(string.format("Sweep (%s) #%d -> NPCs: %d | Race Skills: %d", tostring(reason or "Auto"), State.SweepCount, #State.NPCs, #State.ActiveCombatIds))
 end
 
 local function stepCombat()
-	local anyCombat = Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoSmartDash or Config.AutoSkill
+	local anyCombat = Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoLight or Config.AutoSmartDash or Config.DashOnAttack or Config.AutoSkill
 	if not anyCombat then
 		if State.Blocking then releaseBlock() end
 		State.TargetName, State.TargetDist = "None", 0
@@ -1481,8 +1574,8 @@ local function stepCombat()
 					if not bestC then
 						isBetter = true
 					elseif Config.TargetPriority == "LowestHP" then
-						local h1, h2 = c:FindFirstChildOfClass("Humanoid"), bestC:FindFirstChildOfClass("Humanoid")
-						if h1 and h2 and h1.Health < h2.Health then isBetter = true end
+						local r1, r2 = State.NPCRefs[c], State.NPCRefs[bestC]
+						if r1 and r2 and r1.Hum and r2.Hum and r1.Hum.Health < r2.Hum.Health then isBetter = true end
 					elseif d < bestD then
 						isBetter = true
 					end
@@ -1505,15 +1598,17 @@ local function stepCombat()
 	if bestC then
 		State.TargetName = bestC.Name
 		State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
-		if Config.AutoHeavy and not isEnemyAttackingState(bestC) and bestD <= Config.MeleeRange and getHeldWeapon() ~= nil then
-			doHeavy()
+		local weapon = getHeldWeapon(Config.AutoEquipWeapon)
+		if weapon ~= nil and not isEnemyAttackingState(bestC) and bestD <= Config.MeleeRange then
+			if Config.AutoHeavy then doHeavy() end
+			if Config.AutoLight then doLight() end
 		end
 	else
 		State.TargetName, State.TargetDist = "None", 0
 		if not State.Blocking then State.Status = "STANDBY" end
 	end
 
-	if Config.AutoSkill and not State.Blocking and getHeldWeapon() ~= nil and #State.ActiveCombatIds > 0 then
+	if Config.AutoSkill and not State.Blocking and getHeldWeapon(Config.AutoEquipWeapon) ~= nil and #State.ActiveCombatIds > 0 then
 		local now = os.clock()
 		if now - State.LastSkill >= Config.SkillInterval then
 			local chosen = nil
@@ -1542,7 +1637,7 @@ local function stepCombat()
 end
 
 -- ============================================================================
--- AUTO SAVE / AUTO LOAD CONFIG SİSTEMİ
+-- AUTO SAVE / AUTO LOAD CONFIG SİSTEMİ (KASMADAN)
 -- ============================================================================
 local function sanitizeCfgName(raw)
 	if type(raw) ~= "string" then return "" end
@@ -1581,9 +1676,7 @@ local function scanConfigs()
 	if #list == 0 then table.insert(list, TargetConfig.Config.DefaultProfile) end
 	table.sort(list)
 	ConfigSystem.Presets = list
-	if not table.find(list, ConfigSystem.Selected) then
-		ConfigSystem.Selected = list[1]
-	end
+	if not table.find(list, ConfigSystem.Selected) then ConfigSystem.Selected = list[1] end
 	if ConfigSystem.Dropdowns.SavedConfig and type(ConfigSystem.Dropdowns.SavedConfig.Refresh) == "function" then
 		pcall(ConfigSystem.Dropdowns.SavedConfig.Refresh, ConfigSystem.Dropdowns.SavedConfig, list)
 	end
@@ -1592,9 +1685,7 @@ end
 local function syncAllUIControls()
 	ConfigSystem.IsSyncingUI = true
 	for key, ctrl in pairs(ConfigSystem.UIControls) do
-		if Config[key] ~= nil then
-			setElementValue(ctrl, Config[key])
-		end
+		if Config[key] ~= nil then setElementValue(ctrl, Config[key]) end
 	end
 	if ConfigSystem.UIControls.KeyParry then setElementValue(ConfigSystem.UIControls.KeyParry, Config.Keys.Parry) end
 	if ConfigSystem.UIControls.KeyHeavy then setElementValue(ConfigSystem.UIControls.KeyHeavy, Config.Keys.Heavy) end
@@ -1608,6 +1699,7 @@ local function saveConfigPreset(rawName, silent)
 	if name == "" then name = TargetConfig.Config.DefaultProfile end
 	ensureCfgFolder()
 
+	local isNewProfile = not table.find(ConfigSystem.Presets, name)
 	local payload = { Values = {}, Keys = Config.Keys }
 	for k, v in pairs(Config) do
 		if type(v) == "boolean" or type(v) == "number" or type(v) == "string" then
@@ -1624,8 +1716,11 @@ local function saveConfigPreset(rawName, silent)
 	end
 	ConfigSystem.Selected = name
 	ConfigSystem.Status = "Saved: " .. name
-	scanConfigs()
-	setElementValue(ConfigSystem.Dropdowns.SavedConfig, name)
+	-- Sadece yeni profil olusturulduysa veya manuel kayit yapildiysa dropdown yenile (kasma onlenir)
+	if not silent or isNewProfile then
+		scanConfigs()
+		setElementValue(ConfigSystem.Dropdowns.SavedConfig, name)
+	end
 	if not silent then pushLog("Config kaydedildi: " .. name) end
 	return true, ConfigSystem.Status
 end
@@ -1634,7 +1729,7 @@ local function scheduleAutoSave()
 	if ConfigSystem.IsSyncingUI or not Config.AutoSave or not State.Running then return end
 	ConfigSystem.AutoSaveToken = ConfigSystem.AutoSaveToken + 1
 	local tok = ConfigSystem.AutoSaveToken
-	task.delay(0.45, function()
+	task.delay(0.5, function()
 		if State.Running and Config.AutoSave and ConfigSystem.AutoSaveToken == tok then
 			saveConfigPreset(ConfigSystem.Selected, true)
 		end
@@ -1656,15 +1751,11 @@ local function loadConfigPreset(rawName)
 
 	local vals = type(decoded.Values) == "table" and decoded.Values or decoded
 	for k, v in pairs(vals) do
-		if Config[k] ~= nil and type(Config[k]) == type(v) and type(v) ~= "table" then
-			Config[k] = v
-		end
+		if Config[k] ~= nil and type(Config[k]) == type(v) and type(v) ~= "table" then Config[k] = v end
 	end
 	if type(decoded.Keys) == "table" then
 		for k, v in pairs(decoded.Keys) do
-			if Config.Keys[k] ~= nil and type(v) == "string" then
-				Config.Keys[k] = string.upper(v)
-			end
+			if Config.Keys[k] ~= nil and type(v) == "string" then Config.Keys[k] = string.upper(v) end
 		end
 	end
 
@@ -1672,11 +1763,10 @@ local function loadConfigPreset(rawName)
 	if State.QuickBarFrame then State.QuickBarFrame.Visible = Config.QuickSkillBar end
 	if type(WindUI.SetTheme) == "function" then pcall(WindUI.SetTheme, WindUI, Config.Theme) end
 	applyDeepLagOptimization(Config.LagOptimization)
+	pcall(function() RunService:Set3dRenderingEnabled(not Config.Disable3DRender) end)
 	updateBanditESP()
 
-	if hasFS() then
-		pcall(function() writefile(TargetConfig.Config.LastFile, name) end)
-	end
+	if hasFS() then pcall(function() writefile(TargetConfig.Config.LastFile, name) end) end
 	ConfigSystem.Selected = name
 	ConfigSystem.Status = "Loaded: " .. name
 	setElementValue(ConfigSystem.Dropdowns.SavedConfig, name)
@@ -1703,6 +1793,7 @@ local function resetConfigDefaults()
 	if State.QuickBarFrame then State.QuickBarFrame.Visible = Config.QuickSkillBar end
 	if type(WindUI.SetTheme) == "function" then pcall(WindUI.SetTheme, WindUI, Config.Theme) end
 	applyDeepLagOptimization(Config.LagOptimization)
+	pcall(function() RunService:Set3dRenderingEnabled(true) end)
 	updateBanditESP()
 	scheduleAutoSave()
 	notifyUser("System", "Varsayılan ayarlara sıfırlandı", 2.5, "rotate-ccw")
@@ -1712,10 +1803,9 @@ end
 -- UNLOAD
 -- ============================================================================
 local function unloadHub()
-	if Config.AutoSave then
-		pcall(saveConfigPreset, ConfigSystem.Selected, true)
-	end
+	if Config.AutoSave then pcall(saveConfigPreset, ConfigSystem.Selected, true) end
 	State.Running = false
+	pcall(function() RunService:Set3dRenderingEnabled(true) end)
 	applyDeepLagOptimization(false)
 	releaseBlock()
 	clearFishHold()
@@ -1736,7 +1826,7 @@ end
 env[HUB_TAG] = unloadHub
 
 -- ============================================================================
--- WINDUI PENCERE VE SEKMELER
+-- WINDUI PENCERE (Transparent = false ile Sıfır Buton/UI Kasması)
 -- ============================================================================
 local Window = WindUI:CreateWindow({
 	Title = TargetConfig.Window.Title,
@@ -1744,7 +1834,7 @@ local Window = WindUI:CreateWindow({
 	Author = TargetConfig.Window.Author,
 	Folder = TargetConfig.Window.Folder,
 	Size = UDim2.fromOffset(600, 440),
-	Transparent = true,
+	Transparent = false,
 	Theme = Config.Theme,
 	SideBarWidth = 170,
 })
@@ -1819,14 +1909,24 @@ bindToggle(tCombat, "AutoBlock", "Auto Block", "Yakındaki saldırılarda otomat
 	refreshTouchButtons()
 	if not Config.AutoBlock and not Config.AutoParry then releaseBlock() end
 end)
-bindToggle(tCombat, "AutoHeavy", "Auto Heavy", "Düşman saldırmazken yakından Heavy atar", refreshTouchButtons)
 bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash", "Guard kırılınca veya Feint gelince Dash atar", refreshTouchButtons)
-bindToggle(tCombat, "AutoSkill", "Auto Skill", "Yetenekleri otomatik kullanır", scanCombatButtonsAndSkills)
+bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Saldırıda Kaç)", "Düşman saldırırken Dash atarak kaçar", refreshTouchButtons)
+bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.4, 3.0, 0.1)
+bindToggle(tCombat, "AutoHeavy", "Auto Heavy", "Düşman saldırmazken yakından Heavy atar", refreshTouchButtons)
+bindToggle(tCombat, "AutoLight", "Auto Light (M1)", "Yakındaki hedefe otomatik hafif saldırı yapar")
+bindToggle(tCombat, "AutoEquipWeapon", "Auto Equip Weapon", "Silah elinde değilse otomatik kuşanır")
+bindToggle(tCombat, "AutoSkill", "Auto Skill (Race Skills)", "Sadece mevcut ırkın aktif skillerini kullanır", scanCombatButtonsAndSkills)
 bindToggle(tCombat, "MobileSafeMode", "Mobile Safe Mode", "PC tuş simülasyonunu kapatır", releaseBlock)
 bindDropdown(tCombat, "TargetPriority", "Target Priority", TargetConfig.TargetPriorities)
 bindSlider(tCombat, "DetectionRange", "Detection Range (studs)", "Düşman algılama mesafesi", 8, 45, 0.5)
-bindSlider(tCombat, "MeleeRange", "Melee Range (studs)", "Heavy ve yakın blok mesafesi", 4, 18, 0.5)
+bindSlider(tCombat, "MeleeRange", "Melee Range (studs)", "Heavy/M1 ve yakın blok mesafesi", 4, 18, 0.5)
 bindSlider(tCombat, "BlockHoldDuration", "Block Hold Duration (s)", "Blok tutma süresi", 0.25, 1.0, 0.05)
+
+tCombat:Button({
+	Title = "Dash Now",
+	Desc = "Manuel olarak anında Dash atar",
+	Callback = function() doSmartDash() end,
+})
 
 tCombat:Button({
 	Title = "Unstick / Release Block",
@@ -1839,7 +1939,7 @@ tCombat:Button({
 
 -- SKILLS & ESP TAB
 bindToggle(tSkills, "BanditESP", "Slim Bandit ESP", "Yakındaki haydutların mesafe ve canını gösterir", updateBanditESP)
-bindToggle(tSkills, "QuickSkillBar", "Quick Skill Bar", "Sürüklenebilir hızlı skill barı açar", function(v)
+bindToggle(tSkills, "QuickSkillBar", "Right Race Skill Bar", "Sağda sadece mevcut ırkının skillerini gösterir", function(v)
 	if v then scanCombatButtonsAndSkills() end
 	if State.QuickBarFrame then State.QuickBarFrame.Visible = v end
 end)
@@ -1852,11 +1952,11 @@ ConfigSystem.Dropdowns.SelectedSkill = bindDropdown(tSkills, "SelectedSkillId", 
 bindSlider(tSkills, "SkillInterval", "Skill Interval (s)", "Skiller arası bekleme süresi", 0.5, 12, 0.5)
 
 tSkills:Button({
-	Title = "Scan NPCs & Skills Now",
-	Desc = "5 dakikalık taramayı hemen çalıştırır",
+	Title = "Refresh Race Skills & NPCs",
+	Desc = "Mevcut ırk skillerini ve NPC'leri hemen tarar",
 	Callback = function()
 		runFiveMinuteSweep("Manual")
-		notifyUser("System", "Tarama tamamlandı", 2, "radar")
+		notifyUser("Skills", "Irk skilleri yenilendi (" .. #State.ActiveCombatIds .. ")", 2, "sparkles")
 	end,
 })
 
@@ -1877,7 +1977,10 @@ tFish:Button({
 -- CONFIG & SYSTEM TAB
 bindToggle(tCfg, "LagOptimization", "Auto Lag Optimizer (FPS Boost)", "Açılışta otomatik başlar; çimen, gölge ve efektleri temizler", function(v)
 	applyDeepLagOptimization(v)
-	notifyUser("Lag Optimizer", v and "Aktif edildi! (FPS Boost)" or "Kapatıldı", 2.2, "zap")
+	notifyUser("Lag Optimizer", v and "Aktif edildi! (FPS Boost)" or "Kapatıldı", 2, "zap")
+end)
+bindToggle(tCfg, "Disable3DRender", "Disable 3D Render (AFK Max FPS)", "AFK farm yaparken ekranı kapatıp GPU kullanımını sıfırlar", function(v)
+	pcall(function() RunService:Set3dRenderingEnabled(not v) end)
 end)
 bindToggle(tCfg, "AutoSave", "Auto Save Config", "Her değişiklikte ayarları otomatik kaydeder")
 bindToggle(tCfg, "AutoLoadLastConfig", "Auto Load Last Config", "Açılışta son kullanılan profili otomatik yükler")
@@ -1923,7 +2026,7 @@ tCfg:Button({
 	Title = "Save Config",
 	Desc = "Aktif ayarları seçili veya girilen profile kaydeder",
 	Callback = function()
-		local _, msg = saveConfigPreset(ConfigSystem.SaveNameInput ~= "" and ConfigSystem.SaveNameInput or ConfigSystem.Selected)
+		local _, msg = saveConfigPreset(ConfigSystem.SaveNameInput ~= "" and ConfigSystem.SaveNameInput or ConfigSystem.Selected, false)
 		notifyUser("Config", msg, 2, "save")
 	end,
 })
@@ -1964,6 +2067,7 @@ tCfg:Button({
 local function hookCharWeapons(char)
 	if not char then return end
 	refreshTouchButtons()
+	task.delay(0.6, scanCombatButtonsAndSkills)
 	addConn(char.ChildAdded:Connect(function(ch)
 		if State.Running and ch:IsA("Tool") then task.delay(0.15, refreshTouchButtons) end
 	end))
@@ -1975,6 +2079,13 @@ addConn(LP.CharacterAdded:Connect(function(c)
 		State.Casting = false; State.Selling = false; clearFishHold(); hookCharWeapons(c)
 	end
 end))
+
+local dataFld = LP:FindFirstChild(TargetConfig.Paths.DataFolder)
+if dataFld then
+	addConn(dataFld:GetAttributeChangedSignal(TargetConfig.Attributes.Race):Connect(function()
+		if State.Running then task.delay(0.4, scanCombatButtonsAndSkills) end
+	end))
+end
 
 addConn(Players.PlayerRemoving:Connect(function(plr)
 	if plr == LP and Config.AutoSave then
@@ -1996,7 +2107,6 @@ if hasFS() and Config.AutoLoadLastConfig then
 	end
 end
 
--- OTO LAG ÖNLEYİCİ BAŞLANGIÇTA OTOMATİK BAŞLAT
 if Config.LagOptimization and not LagOpt.Active then
 	applyDeepLagOptimization(true)
 	if not configLoaded then
@@ -2004,11 +2114,10 @@ if Config.LagOptimization and not LagOpt.Active then
 	end
 end
 
--- ANLIK PARRY & FPS SAYACI İÇİN HEARTBEAT
+-- FPS SAYACI (HAFİF)
 local fpsFrames, fpsLast = 0, os.clock()
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
-	stepCombat()
 	fpsFrames = fpsFrames + 1
 	local now = os.clock()
 	if now - fpsLast >= 1.0 then
@@ -2018,12 +2127,23 @@ addConn(RunService.Heartbeat:Connect(function()
 	end
 end))
 
+-- COMBAT DÖNGÜSÜ (0.05s = Kasmaz, Parry ise Event ile 0ms Anında!)
+spawnLoop(function()
+	while State.Running do
+		stepCombat()
+		task.wait(0.05)
+	end
+end)
+
 spawnLoop(runFishingLoop)
 
 spawnLoop(function()
 	while State.Running do
 		task.wait(5)
-		if State.Running then refreshNPCs() end
+		if State.Running then
+			refreshNPCs()
+			if Config.QuickSkillBar then scanCombatButtonsAndSkills() end
+		end
 	end
 end)
 
@@ -2043,11 +2163,11 @@ end)
 
 spawnLoop(function()
 	while State.Running do
-		task.wait(0.8)
+		task.wait(0.9)
 		if not State.Running then break end
 		local remSweep = math.max(0, math.ceil(State.NextSweepAt - os.clock()))
-		local combatTxt = string.format("%s | Target: %s (%.1fm) | FPS: %d\nNPCs: %d | Sweep: %ds | Ping: %dms | LagOpt: %s",
-			State.Status, State.TargetName, State.TargetDist, State.FPS, #State.NPCs, remSweep, State.PingMs, LagOpt.Active and "ON" or "OFF")
+		local combatTxt = string.format("%s | Target: %s (%.1fm) | FPS: %d\nRace: %s (%d skill) | Ping: %dms | LagOpt: %s | Sweep: %ds",
+			State.Status, State.TargetName, State.TargetDist, State.FPS, State.CurrentRace, #State.ActiveCombatIds, State.PingMs, LagOpt.Active and "ON" or "OFF", remSweep)
 		setParagraphText(State.StatusPara, "Combat Status", combatTxt)
 
 		local fishTxt = string.format("%s | Role: %s\nFish: %d (Val: %d) | Ryo: %d | Energy: %d%%",
