@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (DEAD/RESET FIX • 100% SAFE ZONE LOCK • INSTANT DETECT • ZERO LAG)
+-- TEFECİ HUB • BLOX FRUITS (BIG FOV • PVP ON ONLY • SAFE & TRADE LOCK • DEAD FIX • ZERO LAG)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -57,11 +57,11 @@ local Config = {
 	WeaponType = "Melee", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 100,
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, DashHealthThreshold = 50,
-	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14, ShowFOV = false, FOVRadius = 150,
+	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14, ShowFOV = false, FOVRadius = 300,
 	DynamicCamLock = false, CamSmoothness = 0.28, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.60,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.2,
-	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
+	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
 	AutoLagOptimizer = true, LagOptimization = true, AutoSaveConfig = true, AutoLoadConfig = true,
 }
@@ -101,6 +101,11 @@ local function isAlive(c)
 	return true
 end
 
+local function isTradingOrSitting(c)
+	local h = getHum(c)
+	return h ~= nil and (h.Sit == true or h.SeatPart ~= nil)
+end
+
 local function fireGuiSignal(sig)
 	if not sig then return false end
 	if type(firesignal) == "function" and pcall(function() firesignal(sig) end) then return true end
@@ -120,7 +125,7 @@ local function pressKey(kc, hold)
 	return true
 end
 
--- CACHED ALLY / FRIEND + REAL-TIME SMART SAFE ZONE + PVP + IN-COMBAT DETECT
+-- CACHED ALLY / FRIEND + 100% REAL-TIME SAFE ZONE + PVP ON/OFF CHECK
 local function isAllyOrTeammate(plr)
 	if not plr or plr == LP then return true end
 	local now = tick()
@@ -193,6 +198,19 @@ local function isPositionInSafeZone(pos)
 	return false
 end
 
+local function isGuiActuallyVisible(obj)
+	local cur = obj
+	while cur do
+		if cur:IsA("GuiObject") then
+			if not cur.Visible then return false end
+		elseif cur:IsA("ScreenGui") then
+			return cur.Enabled
+		end
+		cur = cur.Parent
+	end
+	return false
+end
+
 local function refreshSafeZoneGuis()
 	local now = tick()
 	if now - State.LastSafeGuiScan < 4 and #State.SafeZoneGuis > 0 then return State.SafeZoneGuis end
@@ -204,7 +222,7 @@ local function refreshSafeZoneGuis()
 		for _, obj in ipairs(m:GetDescendants()) do
 			if obj:IsA("GuiObject") then
 				local n = string.lower(obj.Name)
-				if n == "safezone" or n == "safe_zone" then
+				if string.find(n, "safezone") or string.find(n, "safe_zone") or (obj:IsA("TextLabel") and string.find(string.lower(obj.Text), "safe zone")) then
 					table.insert(State.SafeZoneGuis, obj)
 				end
 			end
@@ -222,11 +240,24 @@ local function isCharInSafeZone(char)
 	return false
 end
 
+local function isPlayerPvPEnabled(plr, char)
+	if not plr or not char then return false end
+	if char:FindFirstChildOfClass("ForceField") then return false end
+	if plr:GetAttribute("PvP") == false or char:GetAttribute("PvP") == false then return false end
+	if plr:GetAttribute("PvpDisabled") == true or char:GetAttribute("PvpDisabled") == true then return false end
+	if char:FindFirstChild("PvpDisabled") or plr:FindFirstChild("PvpDisabled") then return false end
+	local data = plr:FindFirstChild("Data")
+	local lvl = data and data:FindFirstChild("Level")
+	if lvl and (lvl:IsA("IntValue") or lvl:IsA("NumberValue")) and lvl.Value < 20 then return false end
+	if Config.SkipSafeZoneTargets and isCharInSafeZone(char) then return false end
+	return true
+end
+
 local function isLocalPlayerInSafeZone()
 	for _, szGui in ipairs(refreshSafeZoneGuis()) do
-		if szGui and szGui.Parent and szGui.Visible then
+		if szGui and szGui.Parent and isGuiActuallyVisible(szGui) then
 			if szGui:IsA("TextLabel") then
-				if szGui.TextTransparency < 0.9 and szGui.Text ~= "" then return true end
+				if szGui.TextTransparency < 0.9 and string.find(string.lower(szGui.Text), "safe") ~= nil then return true end
 			else
 				return true
 			end
@@ -250,7 +281,8 @@ end
 -- RIVAL & THREAT INTELLIGENCE
 local function markCombatThreat(model, duration, isMainRival)
 	if not isAlive(model) then return end
-	local plr = Players:GetPlayerFromCharacter(model); if plr and isAllyOrTeammate(plr) then return end
+	local plr = Players:GetPlayerFromCharacter(model)
+	if plr and (isAllyOrTeammate(plr) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model))) then return end
 	local untilT = tick() + (duration or 14)
 	State.ThreatMap[model] = math.max(State.ThreatMap[model] or 0, untilT)
 	if isMainRival then State.ActiveRival = model; State.RivalUntil = untilT end
@@ -261,7 +293,8 @@ local function detectAttackerOnDamage()
 	local bestM, bestScore = nil, math.huge
 	local function check(model, isPlr)
 		if not model or model == lc or not isAlive(model) then return end
-		local plr = isPlr and Players:GetPlayerFromCharacter(model) or nil; if plr and isAllyOrTeammate(plr) then return end
+		local plr = isPlr and Players:GetPlayerFromCharacter(model) or nil
+		if plr and (isAllyOrTeammate(plr) or isTradingOrSitting(model) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model))) then return end
 		local r = getRoot(model); if not r then return end
 		local d = (r.Position - lr.Position).Magnitude
 		if d <= 75 then local score = d - (isPlr and 35 or 0); if score < bestScore then bestScore = score; bestM = model end end
@@ -402,7 +435,7 @@ local function doSmartGameDash(reason, threatModel)
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return end
 	local now = tick(); if not State.Running or (now - State.LastDash) < 0.95 then return end
 	local lc = LP and LP.Character; local lr = getRoot(lc); local hum = getHum(lc)
-	if not lr or not hum or hum.Health <= 0 then return end
+	if not lr or not hum or hum.Health <= 0 or hum.Sit then return end
 
 	State.LastDash = now
 	State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
@@ -540,7 +573,8 @@ end
 local function performRealAttack(targetChar, allTargets, forceToolType)
 	if not isAlive(targetChar) then return end
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return end
-	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return end
+	local plr = Players:GetPlayerFromCharacter(targetChar)
+	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return end
 	local now = tick(); if now - State.LastAttack < 0.22 then return end; State.LastAttack = now
 	markCombatThreat(targetChar, 12, false)
 	local tool = equipSelectedWeapon(forceToolType)
@@ -692,18 +726,16 @@ local function getNearbyTargets()
 	local lc = LP and LP.Character; local lr = getRoot(lc); if not lc or not lr or not isAlive(lc) then return {} end
 	local now = tick()
 
-	-- Oluleri / reset cekenleri ThreatMap'ten ve ActiveRival'dan temizle
 	for m, exp in pairs(State.ThreatMap) do
 		if not isAlive(m) or now > exp then State.ThreatMap[m] = nil end
 	end
 	if State.ActiveRival then
-		if not isAlive(State.ActiveRival) or now > State.RivalUntil then
+		local rPlr = Players:GetPlayerFromCharacter(State.ActiveRival)
+		if not isAlive(State.ActiveRival) or now > State.RivalUntil or (rPlr and Config.SkipPvPOffTargets and not isPlayerPvPEnabled(rPlr, State.ActiveRival)) then
 			if State.ActiveRival.Parent and getHum(State.ActiveRival) and getHum(State.ActiveRival).Health <= 0 then
 				State.Kills = State.Kills + 1
 				WindUI:Notify({ Title = "Target Eliminated!", Content = "Yeni hedefe geçiliyor! Toplam Kill: " .. State.Kills, Duration = 2 })
 			end
-			State.ActiveRival = nil
-		elseif Config.SkipSafeZoneTargets and isCharInSafeZone(State.ActiveRival) and Players:GetPlayerFromCharacter(State.ActiveRival) then
 			State.ActiveRival = nil
 		end
 	end
@@ -711,8 +743,11 @@ local function getNearbyTargets()
 	local list = {}
 	local function consider(model, plr)
 		if not model or model == lc or not model:IsA("Model") or not isAlive(model) then return end
-		if plr and isAllyOrTeammate(plr) then return end
-		if plr and Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
+		if plr then
+			if isAllyOrTeammate(plr) or isTradingOrSitting(model) then return end
+			if Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model) then return end
+			if Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
+		end
 		local r = getRoot(model); local h = getHum(model); if not r or not h then return end
 		local d = (r.Position - lr.Position).Magnitude
 		local isRival = Config.SmartRivalLock and (model == State.ActiveRival)
@@ -737,7 +772,8 @@ end
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	if not State.Running or not isAlive(targetChar) then return false end
 	if Config.PauseInSafeZone and isLocalPlayerInSafeZone() then return false end
-	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return false end
+	local plr = Players:GetPlayerFromCharacter(targetChar)
+	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return false end
 	markCombatThreat(targetChar, 14, true)
 	local keyStr = string.upper(tostring(keyName or "Z"))
 	if keyStr == "M1" then performRealAttack(targetChar, { targetChar }, forceToolType); return true end
@@ -798,8 +834,9 @@ local function updateESP()
 					local r = getRoot(char); local h = getHum(char)
 					if r and h then
 						seen[char] = true; local gui = State.ESPObjects[char]; if not gui or not gui.Parent then gui = createESP(char, r, true) end
-						local tag = (isAlly and " [ALLY]" or "") .. (char == State.ActiveRival and " [RIVAL]" or "") .. (isTargetStunnedOrFrozen(char) and " [FROZEN]" or "")
-						gui.Adornee = r; gui.InfoLabel.TextColor3 = isAlly and Color3.fromRGB(110, 255, 160) or Color3.fromRGB(255, 110, 110)
+						local pvpOff = not isPlayerPvPEnabled(plr, char)
+						local tag = (isAlly and " [ALLY]" or "") .. (pvpOff and " [PvP OFF]" or "") .. (char == State.ActiveRival and " [RIVAL]" or "") .. (isTargetStunnedOrFrozen(char) and " [FROZEN]" or "")
+						gui.Adornee = r; gui.InfoLabel.TextColor3 = isAlly and Color3.fromRGB(110, 255, 160) or (pvpOff and Color3.fromRGB(180, 180, 180) or Color3.fromRGB(255, 110, 110))
 						gui.InfoLabel.Text = string.format("%s • %.0fm%s", plr.DisplayName, (r.Position - lr.Position).Magnitude, tag)
 						gui.HealthBack.Visible = true; gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1)
 					end
@@ -921,7 +958,7 @@ local function deleteConfigNamed(rawName)
 end
 
 -- WINDUI WINDOW
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Dead Fix • Safe Lock • Instant • Zero Lag", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Big FOV • PvP ON Only • Trade & Safe Lock", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -973,7 +1010,7 @@ Controls.CamLockOnlyInCombat = TabSkills:Toggle({ Title = "CamLock Only In Comba
 Controls.SilentAim = TabSkills:Toggle({ Title = "Silent Aim (Mouse Hook)", Value = Config.SilentAim, Callback = function(v) Config.SilentAim = v; if v then setupSilentMouseHook() end; scheduleAutoSave() end })
 Controls.SilentAimPrediction = TabSkills:Slider({ Title = "Silent Aim Prediction", Value = { Min = 0, Max = 0.35, Default = Config.SilentAimPrediction }, Step = 0.01, Callback = function(v) Config.SilentAimPrediction = v; scheduleAutoSave() end })
 Controls.ShowFOV = TabSkills:Toggle({ Title = "Show Silent Aim FOV Circle", Value = Config.ShowFOV, Callback = function(v) Config.ShowFOV = v; scheduleAutoSave() end })
-Controls.FOVRadius = TabSkills:Slider({ Title = "FOV Circle Radius", Value = { Min = 50, Max = 400, Default = Config.FOVRadius }, Step = 10, Callback = function(v) Config.FOVRadius = v; scheduleAutoSave() end })
+Controls.FOVRadius = TabSkills:Slider({ Title = "FOV Circle Radius (Big)", Value = { Min = 50, Max = 800, Default = Config.FOVRadius }, Step = 10, Callback = function(v) Config.FOVRadius = v; scheduleAutoSave() end })
 Controls.HitboxExpander = TabSkills:Toggle({ Title = "Hitbox Expander (M1/Skill)", Value = Config.HitboxExpander, Callback = function(v) Config.HitboxExpander = v; if not v then restoreHitboxes() end; scheduleAutoSave() end })
 Controls.HitboxSize = TabSkills:Slider({ Title = "Hitbox Size", Value = { Min = 4, Max = 35, Default = Config.HitboxSize }, Step = 1, Callback = function(v) Config.HitboxSize = v; scheduleAutoSave() end })
 Controls.AutoSkill = TabSkills:Toggle({ Title = "Auto Skill (Real Buttons)", Value = Config.AutoSkill, Callback = function(v) Config.AutoSkill = v; scheduleAutoSave() end })
@@ -996,6 +1033,7 @@ Controls.HakiCheckInterval = TabHaki:Slider({ Title = "Haki/Race Check (s)", Val
 
 Controls.PauseInSafeZone = TabSafe:Toggle({ Title = "Auto Pause Combat In SafeZone", Value = Config.PauseInSafeZone, Callback = function(v) Config.PauseInSafeZone = v; scheduleAutoSave() end })
 Controls.SkipSafeZoneTargets = TabSafe:Toggle({ Title = "Skip SafeZone Targets", Value = Config.SkipSafeZoneTargets, Callback = function(v) Config.SkipSafeZoneTargets = v; scheduleAutoSave() end })
+Controls.SkipPvPOffTargets = TabSafe:Toggle({ Title = "Skip PvP OFF Players (Sadece PvP ON)", Value = Config.SkipPvPOffTargets, Callback = function(v) Config.SkipPvPOffTargets = v; scheduleAutoSave() end })
 Controls.SkipAllies = TabSafe:Toggle({ Title = "Skip Allies / Crew / Marines", Value = Config.SkipAllies, Callback = function(v) Config.SkipAllies = v; table.clear(State.AllyCache); scheduleAutoSave() end })
 Controls.SkipFriends = TabSafe:Toggle({ Title = "Skip Roblox Friends", Value = Config.SkipFriends, Callback = function(v) Config.SkipFriends = v; table.clear(State.AllyCache); scheduleAutoSave() end })
 Controls.AntiStun = TabSafe:Toggle({ Title = "Anti-Stun & Anti-Knockback", Value = Config.AntiStun, Callback = function(v) Config.AntiStun = v; scheduleAutoSave() end })
@@ -1040,7 +1078,7 @@ if LP then
 end
 
 if type(Drawing) == "table" and type(Drawing.new) == "function" then
-	pcall(function() local c = Drawing.new("Circle"); c.Thickness = 1.5; c.NumSides = 48; c.Filled = false; c.Color = Color3.fromRGB(56, 189, 248); c.Visible = false; State.FOVCircle = c end)
+	pcall(function() local c = Drawing.new("Circle"); c.Thickness = 2; c.NumSides = 64; c.Filled = false; c.Color = Color3.fromRGB(56, 189, 248); c.Visible = false; State.FOVCircle = c end)
 end
 
 local function hookDamageDash(char)
@@ -1097,35 +1135,43 @@ addConn(RunService.RenderStepped:Connect(function()
 	end
 end))
 
--- INSTANT PLAYER PROXIMITY LOCK + DEAD/RESET CLEANUP + ANTI-STUN ON HEARTBEAT
+-- INSTANT PLAYER PROXIMITY LOCK + PVP ON ONLY + SAFE ZONE & TRADE LOCK + DEAD/RESET CLEANUP ON HEARTBEAT
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
-	if State.CurrentTarget and not isAlive(State.CurrentTarget) then
+	State.InSafeZone = isLocalPlayerInSafeZone()
+
+	if Config.PauseInSafeZone and State.InSafeZone then
+		if State.CurrentTarget ~= nil then
+			State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil)
+		end
+		return
+	end
+
+	if State.CurrentTarget and (not isAlive(State.CurrentTarget) or isTradingOrSitting(State.CurrentTarget)) then
 		State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil)
 	end
-	if State.ActiveRival and not isAlive(State.ActiveRival) then
+	if State.ActiveRival and (not isAlive(State.ActiveRival) or isTradingOrSitting(State.ActiveRival)) then
 		State.ActiveRival = nil
 	end
 
 	local lc = LP and LP.Character; local hum = getHum(lc); local lr = getRoot(lc)
-	if not lc or not hum or not lr or hum.Health <= 0 then return end
+	if not lc or not hum or not lr or hum.Health <= 0 or hum.Sit then return end
 
 	if Config.AntiStun then
 		if hum.PlatformStand then hum.PlatformStand = false end
-		if hum.Sit then hum.Sit = false end
 		if hum.WalkSpeed < 12 then hum.WalkSpeed = 16 end
 		for _, o in ipairs(lc:GetChildren()) do
 			if o:IsA("BodyVelocity") or o:IsA("BodyAngularVelocity") or o:IsA("LinearVelocity") then o:Destroy() end
 		end
 	end
 
-	if (Config.TargetType == "Players" or Config.TargetType == "Both") and Config.PrioritizePlayers and not (Config.PauseInSafeZone and State.InSafeZone) then
+	if (Config.TargetType == "Players" or Config.TargetType == "Both") and Config.PrioritizePlayers then
 		local bestPlrChar, bestDist = nil, Config.AttackRange
 		for _, plr in ipairs(Players:GetPlayers()) do
 			if plr ~= LP and plr.Character and not isAllyOrTeammate(plr) then
 				local pc = plr.Character
 				local pr = getRoot(pc)
-				if pr and isAlive(pc) then
+				if pr and isAlive(pc) and not isTradingOrSitting(pc) and not (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, pc)) then
 					local d = (pr.Position - lr.Position).Magnitude
 					if d <= bestDist and not (Config.SkipSafeZoneTargets and isCharInSafeZone(pc)) then
 						bestDist = d
@@ -1147,12 +1193,12 @@ spawnLoop(function()
 	while State.Running do
 		updatePlayerZoneAndPvPState()
 		local lc = LP and LP.Character; local hum = getHum(lc)
-		if lc and hum and hum.Health > 0 then
+		if lc and hum and hum.Health > 0 and not hum.Sit then
 			if Config.PauseInSafeZone and State.InSafeZone then
 				applyHitboxExpander({}); updateTargetHighlight(nil); State.CurrentTarget = nil; State.Status = "SAFE ZONE • PROTECTED"
 			else
 				local targets = getNearbyTargets(); applyHitboxExpander(targets); local top = targets[1]
-				if top and isAlive(top.model) then
+				if top and isAlive(top.model) and not (top.isPlayer and isTradingOrSitting(top.model)) then
 					local target = top.model; State.CurrentTarget = target; State.TargetName = target.Name
 					State.TargetDist = math.floor(top.dist * 10 + 0.5) / 10; State.TargetHP = math.floor(top.hum.Health + 0.5); State.TargetFrozen = top.frozen
 					updateTargetHighlight(target, top.isRival)
