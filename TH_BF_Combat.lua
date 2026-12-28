@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (AI v2 • SURVIVAL ESCAPE • MEMORY/FPS GUARD • PRO SILENT AIM • NO M1)
+-- TEFECİ HUB • BLOX FRUITS (MOBILE TOUCH FIX • NO BUTTON LOCK • AI v2 • SURVIVAL • 0-ERROR)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -97,7 +97,7 @@ local StyleFinishers = {
 }
 
 local Config = {
-	Language = LangOptions[1], NoM1 = true, AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
+	Language = LangOptions[1], NoM1 = true, MobileNoKeySteal = true, AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
 	WeaponType = "Blox Fruit", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 110,
 	AutoPunishFrozen = true, AutoAirPvP = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, AutoMultiJump = true,
@@ -144,6 +144,12 @@ local function isAlive(c)
 	return true
 end
 local function isTradingOrSitting(c) local h = getHum(c); return h ~= nil and (h.Sit == true or h.SeatPart ~= nil) end
+local function isTouchMode()
+	if Config.MobileNoKeySteal and ((PG and PG:FindFirstChild("TouchGui") ~= nil) or (UserInputService.TouchEnabled and not UserInputService.MouseEnabled)) then
+		return true
+	end
+	return false
+end
 local function fireGuiSignal(sig)
 	if not sig then return false end
 	if type(firesignal) == "function" and pcall(function() firesignal(sig) end) then return true end
@@ -154,7 +160,7 @@ local function fireGuiSignal(sig)
 	return false
 end
 local function pressKey(kc, hold)
-	if not kc or not State.Running then return false end
+	if not kc or not State.Running or isTouchMode() then return false end
 	VIM:SendKeyEvent(true, kc, false, game)
 	task.delay(hold or 0.05, function() if State.Running then VIM:SendKeyEvent(false, kc, false, game) end end)
 	return true
@@ -665,7 +671,7 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	local tool = equipSelectedWeapon(forceToolType or Config.WeaponType)
 	if tool then
 		pcall(function() tool:Activate() end)
-		pcall(function() VirtualUser:ClickButton1(Vector2.new()) end)
+		if not isTouchMode() then pcall(function() VirtualUser:ClickButton1(Vector2.new()) end) end
 	end
 end
 
@@ -981,7 +987,7 @@ end
 
 -- WINDUI WINDOW
 local function uiSafe(fn) local ok, res = pcall(fn); return ok and res or nil end
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "AI v2 • Survival Escape • Memory/FPS Guard", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Mobile Touch Fix • AI v2 • Survival • 0-Error", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -997,9 +1003,10 @@ uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable Skill PvP (No M1)
 	Config.NoM1 = true; Config.AutoAttack = false; Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.SilentAim = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true; Config.AutoCriticalEscape = true; Config.AutoAirPvP = true
 	for _, k in ipairs({ "NoM1", "AutoEnablePvP", "SmartRivalLock", "SilentAim", "AutoCombo", "AutoSmartDash", "AutoMultiJump", "AutoCriticalEscape", "AutoAirPvP" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
 	if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end
-	generateBestComboForLoadout(); scheduleAutoSave(); WindUI:Notify({ Title = "Skill PvP", Content = "AI v2 + Survival + Silent Aim enabled!", Duration = 2.5 })
+	generateBestComboForLoadout(); scheduleAutoSave(); WindUI:Notify({ Title = "Skill PvP", Content = "AI v2 + Survival + Mobile Fix enabled!", Duration = 2.5 })
 end }) end)
 Controls.NoM1 = uiSafe(function() return TabCombat:Toggle({ Title = "No M1 (Skills Only)", Value = Config.NoM1, Callback = function(v) Config.NoM1 = v; if v then Config.AutoAttack = false; if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end end; scheduleAutoSave() end }) end)
+Controls.MobileNoKeySteal = uiSafe(function() return TabCombat:Toggle({ Title = "Mobile Touch Fix (No Button Lock)", Value = Config.MobileNoKeySteal, Callback = function(v) Config.MobileNoKeySteal = v; scheduleAutoSave() end }) end)
 Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end }) end)
 Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil end; scheduleAutoSave() end }) end)
 Controls.AutoAirPvP = uiSafe(function() return TabCombat:Toggle({ Title = "Air PvP Tracking (Auto Jump)", Value = Config.AutoAirPvP, Callback = function(v) Config.AutoAirPvP = v; scheduleAutoSave() end }) end)
@@ -1209,7 +1216,6 @@ spawnLoop(function()
 					State.TargetDist = math.floor(top.dist * 10 + 0.5) / 10; State.TargetHP = math.floor(top.hum.Health + 0.5); State.TargetFrozen = top.frozen
 					updateTargetHighlight(target, top.isRival)
 
-					-- Air PvP: Rakip havadaysa veya yukardaysa zipla
 					if Config.AutoAirPvP and (top.hum.FloorMaterial == Enum.Material.Air or (top.root.Position.Y - lr.Position.Y) > 8) then
 						doSmartJump()
 					end
