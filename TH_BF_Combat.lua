@@ -154,12 +154,36 @@ local function isTouchMode()
 end
 local function fireGuiSignal(sig)
 	if not sig then return false end
-	if type(firesignal) == "function" and pcall(function() firesignal(sig) end) then return true end
+	if type(firesignal) == "function" then
+		local ok = pcall(function() firesignal(sig) end)
+		if ok then return true end
+	end
 	if type(getconnections) == "function" then
 		local ok, cs = pcall(function() return getconnections(sig) end)
-		if ok and type(cs) == "table" then for _, c in ipairs(cs) do pcall(function() if type(c.Fire) == "function" then c:Fire() elseif type(c.Function) == "function" then c.Function() end end) end; return #cs > 0 end
+		if ok and type(cs) == "table" and #cs > 0 then
+			local fired = false
+			for _, c in ipairs(cs) do
+				local success = pcall(function()
+					if type(c.Fire) == "function" then c:Fire()
+					elseif type(c.Function) == "function" then c.Function() end
+				end)
+				fired = fired or success
+			end
+			return fired
+		end
 	end
 	return false
+end
+
+-- Fire one activation per control; don't synthesize Down/Up + Activated + Click.
+local function fireGuiButtonOnce(btn)
+	if not btn or not btn:IsA("GuiButton") or not btn.Parent then return false end
+	if not isGuiActuallyVisible(btn) then return false end
+	local interactable = true
+	pcall(function() if btn.Interactable == false then interactable = false end end)
+	if not interactable or btn.Active == false then return false end
+	if fireGuiSignal(btn.Activated) then return true end
+	return fireGuiSignal(btn.MouseButton1Click)
 end
 local function pressKey(kc, hold)
 	if not kc or not State.Running or isTouchMode() then return false end
@@ -501,7 +525,7 @@ local function doFlashStepBehind(targetChar)
 	State.LastFlashStep = now; State.FlashOverrideCF = tr.CFrame * CFrame.new(0, 1, Config.FlashStepDist); State.FlashOverrideUntil = now + 0.25; State.Status = "SILENT SORU!"
 	pressKey(SkillKeyCodes.R, 0.05)
 	local tg = PG and PG:FindFirstChild("TouchGui")
-	if tg then for _, btn in ipairs(tg:GetDescendants()) do if btn:IsA("GuiButton") and (string.find(string.lower(btn.Name), "flash") or string.find(string.lower(btn.Name), "soru")) then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click) end end end
+	if tg then for _, btn in ipairs(tg:GetDescendants()) do if btn:IsA("GuiButton") and (string.find(string.lower(btn.Name), "flash") or string.find(string.lower(btn.Name), "soru")) then fireGuiButtonOnce(btn) end end end
 end
 
 local function doSmartJump()
@@ -558,7 +582,7 @@ local function doSmartGameDash(reason, threatModel, allTargets)
 		if rootGui then
 			for _, btn in ipairs(rootGui:GetDescendants()) do
 				if btn:IsA("GuiButton") and string.find(string.lower(btn.Name), "dash") then
-					fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
+					fireGuiButtonOnce(btn)
 				end
 			end
 		end
@@ -665,27 +689,48 @@ local function equipSelectedWeapon(forceType)
 	return char:FindFirstChildOfClass("Tool")
 end
 
-local function refreshSkillCache()
+local function refreshSkillCache(force)
 	local now = tick()
 	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
-	if curTool == State.LastCachedTool and (now - State.LastSkillScan < 3) then return end
+	local stale = false
+	for _, buttons in pairs(State.SkillBtnCache) do
+		for _, btn in ipairs(buttons) do if not btn or not btn.Parent then stale = true; break end end
+		if stale then break end
+	end
+	if not force and not stale and curTool == State.LastCachedTool and now - State.LastSkillScan < 3 then return end
 	State.LastCachedTool = curTool
 	State.LastSkillScan = now
 	table.clear(State.SkillCache); table.clear(State.SkillBtnCache)
-	local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
-	if not sk then return end
-	for _, d in ipairs(sk:GetDescendants()) do
+	if not PG then return end
+	local seenRows = {}
+	local function matchesKey(obj, key)
+		local name = string.upper(tostring(obj.Name or ""))
+		if name == key or string.match(name, "^" .. key .. "[%s_%-]") or string.find(name, "%[" .. key .. "%]") then return true end
+		if obj:IsA("TextLabel") or obj:IsA("TextButton") then
+			local value = string.upper(tostring(obj.Text or ""))
+			if value == key or string.find(value, "%[" .. key .. "%]") then return true end
+		end
+		return false
+	end
+	-- Search the whole PlayerGui because mobile skill controls may not live in Main.Skills.
+	for _, d in ipairs(PG:GetDescendants()) do
 		for _, k in ipairs(SkillKeys) do
-			local matched = (d.Name == k or string.find(d.Name, "^" .. k .. " ") or string.find(d.Name, "%[" .. k .. "%]"))
-				or (d:IsA("TextLabel") and (d.Text == k or string.find(d.Text, "%[" .. k .. "%]")))
-			if matched then
-				local row = (d:IsA("TextLabel") and d.Parent) or d
-				local cd = row:FindFirstChild("Cooldown", true)
-				if cd and cd:IsA("GuiObject") then State.SkillCache[k] = cd end
-				local btns = {}
-				if row:IsA("GuiButton") then table.insert(btns, row) end
-				for _, sub in ipairs(row:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
-				if #btns > 0 then State.SkillBtnCache[k] = btns end
+			if matchesKey(d, k) then
+				local row = d:IsA("GuiObject") and d or d.Parent
+				if row and not seenRows[row] then
+					seenRows[row] = true
+					local cd = row:FindFirstChild("Cooldown", true)
+					if cd and cd:IsA("GuiObject") then State.SkillCache[k] = cd end
+					local btns, seenButtons = {}, {}
+					if row:IsA("GuiButton") then table.insert(btns, row); seenButtons[row] = true end
+					for _, sub in ipairs(row:GetDescendants()) do
+						if sub:IsA("GuiButton") and not seenButtons[sub] then table.insert(btns, sub); seenButtons[sub] = true end
+					end
+					if #btns > 0 then
+						State.SkillBtnCache[k] = State.SkillBtnCache[k] or {}
+						for _, btn in ipairs(btns) do table.insert(State.SkillBtnCache[k], btn) end
+					end
+				end
 			end
 		end
 	end
@@ -794,8 +839,8 @@ local function activateRaceV4(char, hum)
 		for _, btn in ipairs(tg:GetDescendants()) do
 			if btn:IsA("GuiButton") then
 				local bn = string.lower(btn.Name)
-				if string.find(bn, "v4") or string.find(bn, "race") then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
-				else for _, kw in ipairs(AwakeningKeywords) do if string.find(bn, kw, 1, true) then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click); break end end end
+				if string.find(bn, "v4") or string.find(bn, "race") then fireGuiButtonOnce(btn)
+				else for _, kw in ipairs(AwakeningKeywords) do if string.find(bn, kw, 1, true) then fireGuiButtonOnce(btn); break end end end
 			end
 		end
 	end
@@ -876,16 +921,20 @@ local function getNearbyTargets()
 end
 
 local function fireSkillButtonObj(btn)
-	if not btn or not btn:IsA("GuiButton") then return end
-	fireGuiSignal(btn.MouseButton1Down); fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
-	task.delay(0.06, function() fireGuiSignal(btn.MouseButton1Up) end)
+	return fireGuiButtonOnce(btn)
 end
 
 local function castSkillNow(keyStr, kc)
-	pressKey(kc, 0.06)
-	refreshSkillCache()
-	local btns = State.SkillBtnCache[keyStr]
-	if btns then for _, b in ipairs(btns) do if b and b.Parent then fireSkillButtonObj(b) end end end
+	local key = string.upper(tostring(keyStr or ""))
+	local sentByKeyboard = pressKey(kc, 0.06)
+	refreshSkillCache(false)
+	local btns = State.SkillBtnCache[key]
+	local usable = false
+	if btns then for _, btn in ipairs(btns) do if btn and btn.Parent and isGuiActuallyVisible(btn) then usable = true; break end end end
+	if not sentByKeyboard and not usable then refreshSkillCache(true); btns = State.SkillBtnCache[key] end
+	local fired = false
+	if btns then for _, btn in ipairs(btns) do if fireSkillButtonObj(btn) then fired = true; break end end end
+	return sentByKeyboard or fired
 end
 
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
@@ -901,15 +950,15 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
 	local alreadyEquipped = curTool and matchWeaponTool(curTool, forceToolType)
 	if alreadyEquipped then
-		castSkillNow(keyStr, kc)
-	else
-		equipSelectedWeapon(forceToolType)
-		task.delay(0.03, function()
-			if State.Running and tick() >= State.DeadLockUntil and isAlive(targetChar) and not (Config.PauseInSafeZone and State.InSafeZone) then
-				castSkillNow(keyStr, kc)
-			end
-		end)
+		return castSkillNow(keyStr, kc)
 	end
+	local requestedTool = equipSelectedWeapon(forceToolType)
+	if not requestedTool then return false end
+	task.delay(0.12, function()
+		if not State.Running or tick() < State.DeadLockUntil or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return end
+		local equipped = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+		if equipped and matchWeaponTool(equipped, forceToolType) then castSkillNow(keyStr, kc) end
+	end)
 	return true
 end
 
@@ -1055,7 +1104,10 @@ end
 
 -- WINDUI WINDOW
 local function uiSafe(fn) local ok, res = pcall(fn); return ok and res or nil end
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Mobile Touch Fix • AI v2 • Survival • 0-Error", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(800, 600)
+local windowWidth = math.clamp(viewport.X - 24, 300, 520)
+local windowHeight = math.clamp(viewport.Y - 32, 300, 620)
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • ULTRA SMART", Icon = "sword", Author = "Mobile Touch Fix • AI v2 • Survival", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(windowWidth, windowHeight), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -1073,7 +1125,7 @@ uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable Skill PvP (No M1)
 	if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end
 	generateBestComboForLoadout(); scheduleAutoSave(); WindUI:Notify({ Title = "Skill PvP", Content = "AI v2 + Survival + Mobile Fix enabled!", Duration = 2.5 })
 end }) end)
-Controls.NoM1 = uiSafe(function() return TabCombat:Toggle({ Title = "No M1 (Skills Only)", Value = Config.NoM1, Callback = function(v) Config.NoM1 = v; if v then Config.AutoAttack = false; if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end end; scheduleAutoSave() end }) end)
+Controls.NoM1 = uiSafe(function() return TabCombat:Toggle({ Title = "Disable Auto M1 (Manual M1 Still Works)", Value = Config.NoM1, Callback = function(v) Config.NoM1 = v; if v then Config.AutoAttack = false; if Controls.AutoAttack and Controls.AutoAttack.Set then pcall(function() Controls.AutoAttack:Set(false) end) end end; scheduleAutoSave() end }) end)
 Controls.MobileNoKeySteal = uiSafe(function() return TabCombat:Toggle({ Title = "Mobile Touch Fix (No Button Lock)", Value = Config.MobileNoKeySteal, Callback = function(v) Config.MobileNoKeySteal = v; scheduleAutoSave() end }) end)
 Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end }) end)
 Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil end; scheduleAutoSave() end }) end)
