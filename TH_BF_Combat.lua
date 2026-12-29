@@ -1,5 +1,5 @@
--- TF HUB | BLOX FRUITS COMBAT V.2 (OBSIDIAN DARK UI • ZERO-COLON NAMECALL FIX)
--- Zero M1/Button Lock • Busy Guard • Ice Safe • Clean __namecall Hook • Logs Tab
+-- TF HUB | BLOX FRUITS COMBAT V.2 (OBSIDIAN DARK UI • SKILL CACHE FIX)
+-- Zero M1/Button Lock • Busy Guard • Ice Safe • Clean __namecall • Logs Tab
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
@@ -230,7 +230,6 @@ local State = {
 env._TFHub_Hooks.ActiveState = State
 local Controls = {}
 
--- LOG SİSTEMİ
 local function refreshLogUI()
 	if State.LogBox then
 		State.LogBox.Text = (#State.Logs > 0) and table.concat(State.Logs, "\n") or "Henüz log kaydı yok."
@@ -327,11 +326,12 @@ local function isSwimmingOrWaterSkating(char, hum, root)
 	return false
 end
 
-addConn(UserInputService.InputBegan:Connect(function(input)
-	if not State.Running or State.ScriptCasting or not Config.UserInputPriority then return end
-	local ut = input.UserInputType
-	if ut == Enum.UserInputType.Touch or ut == Enum.UserInputType.MouseButton1 or ut == Enum.UserInputType.Keyboard then
-		State.UserBusyUntil = tick() + 0.50
+-- Yalnızca PC'de manuel skill tuşuna basıldığında otomasyonu kısa duraklat (mobilde yürüme dokunması skill'i engellemez!)
+local ManualSkillKeys = { [Enum.KeyCode.Z] = true, [Enum.KeyCode.X] = true, [Enum.KeyCode.C] = true, [Enum.KeyCode.V] = true, [Enum.KeyCode.F] = true, [Enum.KeyCode.B] = true }
+addConn(UserInputService.InputBegan:Connect(function(input, gp)
+	if not State.Running or State.ScriptCasting or not Config.UserInputPriority or gp then return end
+	if input.UserInputType == Enum.UserInputType.Keyboard and ManualSkillKeys[input.KeyCode] then
+		State.UserBusyUntil = tick() + 0.45
 	end
 end))
 
@@ -610,7 +610,6 @@ local function getPredictedTargetCF(targetChar)
 	return CFrame.new(tr.Position + (Vector3.new(vel.X, math.clamp(vel.Y, -25, 25), vel.Z) * predTime))
 end
 
--- Saf .Parent döngüsü: __namecall içinde hiçbir ':' metodu çağırmaz!
 local IgnoredRemotes = { CommF_ = true, Trade = true, TradeRemote = true, Teleport = true, BuyItem = true }
 local function isCombatSkillRemoteNoColon(remote, char, netFolder, remFolder)
 	if IgnoredRemotes[remote.Name] then return false end
@@ -660,31 +659,16 @@ local function installSilentAimHooks()
 			return env.hookmetamethod(game, "__namecall", env.newcclosure(function(self, ...)
 				if type(oldNamecall) ~= "function" then return end
 				local method = env.getnamecallmethod()
-				if method ~= "FireServer" and method ~= "InvokeServer" then
-					return oldNamecall(self, ...)
-				end
-				if typeof(self) ~= "Instance" or env.checkcaller() then
-					return oldNamecall(self, ...)
-				end
+				if method ~= "FireServer" and method ~= "InvokeServer" then return oldNamecall(self, ...) end
+				if typeof(self) ~= "Instance" or env.checkcaller() then return oldNamecall(self, ...) end
 				local cn = self.ClassName
-				if cn ~= "RemoteEvent" and cn ~= "RemoteFunction" then
-					return oldNamecall(self, ...)
-				end
+				if cn ~= "RemoteEvent" and cn ~= "RemoteFunction" then return oldNamecall(self, ...) end
 				local st = env._TFHub_Hooks.ActiveState
 				if st and st.Running and Config.SilentAim and tick() >= st.DeadLockUntil and not (Config.PauseInSafeZone and st.InSafeZone) and st.CachedAimCF then
 					if isCombatSkillRemoteNoColon(self, LP and LP.Character, netF, remF) then
-						local pred = st.CachedAimCF
-						local n = select("#", ...)
-						local args = { ... }
-						local changed = false
-						for i = 1, n do
-							local t = typeof(args[i])
-							if t == "Vector3" then args[i] = pred.Position; changed = true
-							elseif t == "CFrame" then args[i] = pred; changed = true end
-						end
-						if changed then
-							return oldNamecall(self, table.unpack(args, 1, n))
-						end
+						local pred = st.CachedAimCF; local n = select("#", ...); local args = { ... }; local changed = false
+						for i = 1, n do local t = typeof(args[i]); if t == "Vector3" then args[i] = pred.Position; changed = true elseif t == "CFrame" then args[i] = pred; changed = true end end
+						if changed then return oldNamecall(self, table.unpack(args, 1, n)) end
 					end
 				end
 				return oldNamecall(self, ...)
@@ -773,31 +757,20 @@ local function doSmartGameDash(reason, threatModel, allTargets)
 		local sumVec = Vector3.zero
 		for i = 1, math.min(#allTargets, 4) do
 			local r = allTargets[i].root
-			if r and r.Parent then
-				local v = Vector3.new(lr.Position.X - r.Position.X, 0, lr.Position.Z - r.Position.Z)
-				if v.Magnitude > 0.1 then sumVec = sumVec + v.Unit end
-			end
+			if r and r.Parent then local v = Vector3.new(lr.Position.X - r.Position.X, 0, lr.Position.Z - r.Position.Z); if v.Magnitude > 0.1 then sumVec = sumVec + v.Unit end end
 		end
-		if hum.MoveDirection.Magnitude > 0.2 then
-			local mf = Vector3.new(hum.MoveDirection.X, 0, hum.MoveDirection.Z).Unit
-			sumVec = (sumVec.Magnitude > 0.1) and (sumVec.Unit * 0.7 + mf * 0.3) or mf
-		end
+		if hum.MoveDirection.Magnitude > 0.2 then local mf = Vector3.new(hum.MoveDirection.X, 0, hum.MoveDirection.Z).Unit; sumVec = (sumVec.Magnitude > 0.1) and (sumVec.Unit * 0.7 + mf * 0.3) or mf end
 		if sumVec.Magnitude > 0.1 then dashDir = sumVec.Unit end
 	else
 		local threat = (threatModel and isAlive(threatModel) and threatModel) or (State.ActiveRival and isAlive(State.ActiveRival) and State.ActiveRival) or (State.CurrentTarget and isAlive(State.CurrentTarget) and State.CurrentTarget)
 		local tr = threat and getRoot(threat)
 		if tr then
-			if reason == "GAP CLOSE" then
-				local tw = Vector3.new(tr.Position.X - lr.Position.X, 0, tr.Position.Z - lr.Position.Z)
-				if tw.Magnitude > 0.1 then dashDir = tw.Unit end
+			if reason == "GAP CLOSE" then local tw = Vector3.new(tr.Position.X - lr.Position.X, 0, tr.Position.Z - lr.Position.Z); if tw.Magnitude > 0.1 then dashDir = tw.Unit end
 			else
 				local away = Vector3.new(lr.Position.X - tr.Position.X, 0, lr.Position.Z - tr.Position.Z)
 				if away.Magnitude > 0.1 then
 					local dir = away.Unit; local hpPct = (hum.Health / math.max(hum.MaxHealth, 1)) * 100
-					if hpPct > Config.DashHealthThreshold and reason == "STRAFE" then
-						local side = (math.random(0, 1) == 0) and Vector3.new(-dir.Z, 0, dir.X) or Vector3.new(dir.Z, 0, -dir.X)
-						dir = (dir * 0.45 + side * 0.85).Unit
-					end
+					if hpPct > Config.DashHealthThreshold and reason == "STRAFE" then local side = (math.random(0, 1) == 0) and Vector3.new(-dir.Z, 0, dir.X) or Vector3.new(dir.Z, 0, -dir.X); dir = (dir * 0.45 + side * 0.85).Unit end
 					dashDir = dir
 				end
 			end
@@ -814,13 +787,7 @@ local function doSmartGameDash(reason, threatModel, allTargets)
 	pressKey(SkillKeyCodes.Q, 0.05)
 	State.ScriptCasting = true
 	for _, rootGui in ipairs({ PG and PG:FindFirstChild("TouchGui"), PG and PG:FindFirstChild("Main") }) do
-		if rootGui then
-			for _, btn in ipairs(rootGui:GetDescendants()) do
-				if btn:IsA("GuiButton") and string.find(string.lower(btn.Name), "dash") then
-					fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
-				end
-			end
-		end
+		if rootGui then for _, btn in ipairs(rootGui:GetDescendants()) do if btn:IsA("GuiButton") and string.find(string.lower(btn.Name), "dash") then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click) end end end
 	end
 	State.ScriptCasting = false
 end
@@ -836,18 +803,11 @@ local function applyHitboxExpander(targets)
 	for _, t in ipairs(targets) do
 		local r = t.root
 		if r and r.Parent then
-			active[r] = true
-			if not State.OrigHitboxes[r] then State.OrigHitboxes[r] = { Size = r.Size, Transparency = r.Transparency, CanCollide = r.CanCollide } end
-			local sz = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
-			if r.Size ~= sz then r.Size = sz; r.Transparency = 0.75; r.CanCollide = false end
+			active[r] = true; if not State.OrigHitboxes[r] then State.OrigHitboxes[r] = { Size = r.Size, Transparency = r.Transparency, CanCollide = r.CanCollide } end
+			local sz = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize); if r.Size ~= sz then r.Size = sz; r.Transparency = 0.75; r.CanCollide = false end
 		end
 	end
-	for root, orig in pairs(State.OrigHitboxes) do
-		if not active[root] or not root.Parent then
-			if root and root.Parent then root.Size = orig.Size; root.Transparency = orig.Transparency; root.CanCollide = orig.CanCollide end
-			State.OrigHitboxes[root] = nil
-		end
-	end
+	for root, orig in pairs(State.OrigHitboxes) do if not active[root] or not root.Parent then if root and root.Parent then root.Size = orig.Size; root.Transparency = orig.Transparency; root.CanCollide = orig.CanCollide end; State.OrigHitboxes[root] = nil end end
 end
 
 -- WEAPON & COMBO
@@ -857,9 +817,7 @@ local function matchWeaponTool(tool, forceType)
 	local wt = forceType or Config.WeaponType; if wt == "All" then return true end
 	local tip = tostring(tool.ToolTip or ""); local nm = string.lower(tool.Name)
 	if wt == "Blox Fruit" then
-		if tip == "Blox Fruit" then return true end
-		for _, fn in ipairs(FruitNames) do if string.find(nm, fn, 1, true) then return true end end
-		return false
+		if tip == "Blox Fruit" then return true end; for _, fn in ipairs(FruitNames) do if string.find(nm, fn, 1, true) then return true end end; return false
 	elseif wt == "Melee" then
 		return tip == "Melee" or string.find(nm, "combat") or string.find(nm, "step") or string.find(nm, "karate") or string.find(nm, "claw") or string.find(nm, "superhuman") or string.find(nm, "godhuman") or string.find(nm, "sanguine") or string.find(nm, "breath") or string.find(nm, "talon")
 	elseif wt == "Sword" then
@@ -877,16 +835,7 @@ end
 
 local function detectEquippedLoadout()
 	local m, f, s = nil, nil, nil
-	local function scan(c)
-		if not c then return end
-		for _, ch in ipairs(c:GetChildren()) do
-			if ch:IsA("Tool") then
-				if not f and matchWeaponTool(ch, "Blox Fruit") then f = ch.Name end
-				if not s and matchWeaponTool(ch, "Sword") then s = ch.Name end
-				if not m and matchWeaponTool(ch, "Melee") then m = ch.Name end
-			end
-		end
-	end
+	local function scan(c) if not c then return end; for _, ch in ipairs(c:GetChildren()) do if ch:IsA("Tool") then if not f and matchWeaponTool(ch, "Blox Fruit") then f = ch.Name end; if not s and matchWeaponTool(ch, "Sword") then s = ch.Name end; if not m and matchWeaponTool(ch, "Melee") then m = ch.Name end end end end
 	scan(LP and LP.Character); scan(LP and LP:FindFirstChildOfClass("Backpack"))
 	return f, s, m
 end
@@ -952,6 +901,7 @@ local function equipSelectedWeapon(forceType)
 	return nil
 end
 
+-- DÜZELTİLMİŞ SKILL CACHE (Main.Skills -> Görünür Araç Klasörü -> Z/X/C/V/F Slotu)
 local function refreshSkillCache()
 	local now = tick()
 	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
@@ -961,25 +911,47 @@ local function refreshSkillCache()
 
 	local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
 	if not sk then return end
-	for _, slot in ipairs(sk:GetChildren()) do
-		if slot:IsA("GuiObject") and slot.Name ~= "Title" then
-			local matchedKey = nil
-			for _, k in ipairs(SkillKeys) do
-				if slot.Name == k or string.find(slot.Name, "^" .. k .. " ") or string.find(slot.Name, "%[" .. k .. "%]") then matchedKey = k; break end
-				for _, lbl in ipairs(slot:GetDescendants()) do
-					if lbl:IsA("TextLabel") and (lbl.Text == k or string.find(lbl.Text, "%[" .. k .. "%]")) then matchedKey = k; break end
+
+	local candidates = {}
+	for _, ch in ipairs(sk:GetChildren()) do
+		if ch:IsA("GuiObject") and ch.Name ~= "Title" and ch.Visible then
+			table.insert(candidates, ch)
+			for _, subSlot in ipairs(ch:GetChildren()) do
+				if subSlot:IsA("GuiObject") and subSlot.Name ~= "Title" then
+					table.insert(candidates, subSlot)
 				end
-				if matchedKey then break end
-			end
-			if matchedKey then
-				local cd = slot:FindFirstChild("Cooldown", true)
-				if cd and cd:IsA("GuiObject") then State.SkillCache[matchedKey] = cd end
-				local btns = {}
-				if slot:IsA("GuiButton") then table.insert(btns, slot) end
-				for _, sub in ipairs(slot:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
-				if #btns > 0 then State.SkillBtnCache[matchedKey] = btns end
 			end
 		end
+	end
+
+	local foundCount = 0
+	for _, slot in ipairs(candidates) do
+		local matchedKey = nil
+		for _, k in ipairs(SkillKeys) do
+			if slot.Name == k or string.find(slot.Name, "^" .. k .. " ") or string.find(slot.Name, "%[" .. k .. "%]") then
+				matchedKey = k; break
+			end
+			for _, sub in ipairs(slot:GetChildren()) do
+				if sub:IsA("TextLabel") and (sub.Text == k or string.find(sub.Text, "%[" .. k .. "%]")) then
+					matchedKey = k; break
+				end
+			end
+			if matchedKey then break end
+		end
+		if matchedKey then
+			local cd = slot:FindFirstChild("Cooldown", true)
+			if cd and cd:IsA("GuiObject") then State.SkillCache[matchedKey] = cd end
+			local btns = {}
+			if slot:IsA("GuiButton") then table.insert(btns, slot) end
+			for _, sub in ipairs(slot:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
+			if #btns > 0 then
+				State.SkillBtnCache[matchedKey] = btns
+				foundCount = foundCount + 1
+			end
+		end
+	end
+	if curTool and foundCount > 0 then
+		addLog("INFO", string.format("Skill Cache [%s]: %d slot bulundu.", curTool.Name, foundCount))
 	end
 end
 
@@ -1009,9 +981,20 @@ end
 local function fireSkillButtonObj(btn)
 	if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
 	State.ScriptCasting = true
-	local f1 = fireGuiSignal(btn.Activated); local f2 = fireGuiSignal(btn.MouseButton1Click)
+	local fired = false
+	if fireGuiSignal(btn.Activated) then fired = true end
+	if fireGuiSignal(btn.MouseButton1Click) then fired = true end
+	if type(firesignal) == "function" then
+		local okD = pcall(firesignal, btn.MouseButton1Down)
+		if okD then
+			fired = true
+			task.delay(0.06, function()
+				if btn and btn.Parent then pcall(firesignal, btn.MouseButton1Up) end
+			end)
+		end
+	end
 	State.ScriptCasting = false
-	return f1 or f2
+	return fired
 end
 
 local function castSkillNow(keyStr, kc, toolType)
@@ -1047,7 +1030,7 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	else
 		equipSelectedWeapon(forceToolType)
 		task.spawn(function()
-			local deadline = tick() + 0.22; local equipped = false
+			local deadline = tick() + 0.25; local equipped = false
 			while State.Running and tick() < deadline do
 				if isCharBusy(lc) then return end
 				local t = lc and lc:FindFirstChildOfClass("Tool")
@@ -1055,6 +1038,7 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 				RunService.Heartbeat:Wait()
 			end
 			if equipped and State.Running and not isCharBusy(lc) and tick() >= State.DeadLockUntil and tick() >= State.UserBusyUntil and isAlive(targetChar) and not (Config.PauseInSafeZone and State.InSafeZone) then
+				State.LastCachedTool = nil
 				if castSkillNow(keyStr, kc, forceToolType) then State.LastSkillCast = tick(); markCombatThreat(targetChar, 14, true) end
 			end
 		end)
@@ -1078,24 +1062,10 @@ end
 local function applyHideInstinctUI()
 	if not Config.HideInstinctUI then return end
 	for _, cont in ipairs({ Lighting, Workspace.CurrentCamera }) do
-		if cont then
-			for _, eff in ipairs(cont:GetChildren()) do
-				if eff:IsA("PostEffect") then
-					local n = string.lower(eff.Name)
-					if string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge") or string.find(n, "blur") then eff.Enabled = false end
-				end
-			end
-		end
+		if cont then for _, eff in ipairs(cont:GetChildren()) do if eff:IsA("PostEffect") then local n = string.lower(eff.Name); if string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge") or string.find(n, "blur") then eff.Enabled = false end end end end
 	end
 	local m = PG and PG:FindFirstChild("Main")
-	if m then
-		for _, g in ipairs(m:GetChildren()) do
-			if g:IsA("GuiObject") then
-				local n = string.lower(g.Name)
-				if string.find(n, "observation") or string.find(n, "kenblur") or string.find(n, "vignette") or n == "dodge" then g.Visible = false end
-			end
-		end
-	end
+	if m then for _, g in ipairs(m:GetChildren()) do if g:IsA("GuiObject") then local n = string.lower(g.Name); if string.find(n, "observation") or string.find(n, "kenblur") or string.find(n, "vignette") or n == "dodge" then g.Visible = false end end end end
 end
 
 local function findToolByKeywords(char, kwList)
@@ -1513,7 +1483,7 @@ local function buildUI()
 	addToggle(tPlayer, "Anti-AFK (Safe)", "Prevents idle kick without VirtualUser", "AntiAFK")
 
 	addToggle(tSettings, "Mobile Touch Fix", "Avoids key simulation on touch devices", "MobileNoKeySteal")
-	addToggle(tSettings, "User Input Priority", "Pauses automation during manual taps", "UserInputPriority")
+	addToggle(tSettings, "User Input Priority", "Pauses on manual PC skill keys", "UserInputPriority")
 	addToggle(tSettings, "FPS Optimizer", "Reversible lighting/effect reduction", "LagOptimization", function(v) applyAdvancedLagOptimizer(v); return v end)
 	addToggle(tSettings, "Auto Save Config", "Saves settings on change", "AutoSaveConfig")
 	addButton(tSettings, "Save Config Now", function() saveConfig(State.SelectedCfg) end)
@@ -1610,7 +1580,6 @@ end))
 
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
-	-- Silent Aim için CachedAimCF'i __namecall dışında güncel tut
 	if Config.SilentAim and State.CurrentTarget and isAlive(State.CurrentTarget) and not (Config.PauseInSafeZone and State.InSafeZone) then
 		State.CachedAimCF = getPredictedTargetCF(State.CurrentTarget)
 	else
