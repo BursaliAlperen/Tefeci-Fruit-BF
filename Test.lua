@@ -131,7 +131,7 @@ local TargetConfig = {
 		ParryMode = "Instant",
 		TargetPriority = "Closest",
 		TargetMode = "NPC",
-		FacingDotThreshold = 0.45,
+		FacingDotThreshold = 0.15,
 		Theme = "Dark",
 		MobileSafeMode = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled),
 		Keys = { Parry = "F", Heavy = "R", Dash = "Q" },
@@ -619,7 +619,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- COMBAT & PVP + DOT FILTER + ANIMATION-TIMED BLOCK / PARRY / AUTO-LEARNER
+-- COMBAT & RANGE-BASED AI (YAKINDA BLOK/PARRY • UZAKTA DASH • COUNTER CRIT)
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -701,7 +701,7 @@ end
 local function doBlock(dur, targetChar)
 	if not State.Running then return false end
 	if not State.TouchBtns.Block then refreshTouchButtons() end
-	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.18, 0.95)
+	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.22, 0.95)
 	local now = os.clock()
 	if State.Blocking then
 		if targetChar then State.BlockTarget = targetChar end
@@ -751,7 +751,7 @@ local function doParry(targetChar, holdOverride)
 		if not State.Running then return false end
 	end
 
-	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.30, 0.18, 0.55)
+	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.32, 0.20, 0.55)
 	if doBlock(hold, targetChar) then
 		State.LastParry = os.clock()
 		State.CounterUntil = State.LastParry + 0.55
@@ -839,6 +839,12 @@ local function isTargetAllowed(char)
 	return not isPlr
 end
 
+local function getGuardRange()
+	local melee = tonumber(Config.MeleeRange) or 11.5
+	local det = tonumber(Config.DetectionRange) or 28
+	return math.min(det, melee + 3.5)
+end
+
 local function isWithinRangeFast(ownPos, enemyPos, range)
 	if math.abs(enemyPos.X - ownPos.X) > range then return false, 0 end
 	if math.abs(enemyPos.Z - ownPos.Z) > range then return false, 0 end
@@ -847,8 +853,12 @@ local function isWithinRangeFast(ownPos, enemyPos, range)
 	return d <= range, d
 end
 
-local function isEnemyFacingMe(ownRoot, enemyRoot)
+local function isEnemyFacingMe(ownRoot, enemyRoot, dist)
 	if not Config.FacingFilter or not ownRoot or not enemyRoot then return true end
+	-- Çok yakındaki melee vuruşlarda yan/çapraz saldırıları kaçırmamak için geniş açı
+	if dist and dist <= ((tonumber(Config.MeleeRange) or 11.5) + 1.5) then
+		return true
+	end
 	local toMe = ownRoot.Position - enemyRoot.Position
 	local flatToMe = Vector3.new(toMe.X, 0, toMe.Z)
 	local flatLook = Vector3.new(enemyRoot.CFrame.LookVector.X, 0, enemyRoot.CFrame.LookVector.Z)
@@ -884,7 +894,25 @@ local function isEnemyAttackingState(char)
 	if not char then return false end
 	local threat = State.ThreatUntil[char]
 	if type(threat) == "number" and os.clock() < threat then return true end
-	return char:GetAttribute(TargetConfig.Attributes.Attacking) == true or char:GetAttribute(TargetConfig.Attributes.IsAttacking) == true
+	if char:GetAttribute(TargetConfig.Attributes.Attacking) == true or char:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
+		return true
+	end
+	local refs = State.NPCRefs[char]
+	local hum = (refs and refs.Hum) or char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
+			if trk.IsPlaying and trk.Animation then
+				local aid = extId(trk.Animation.AnimationId)
+				if not TargetConfig.CombatData.IgnoreAnimIds[aid] and not TargetConfig.CombatData.BlkIds[aid] and not TargetConfig.CombatData.EqpIds[aid] then
+					local nm = (trk.Animation.Name or "") .. " " .. (trk.Name or "")
+					if not hasAny(nm, TargetConfig.CombatData.NonCombatAnimWords) then
+						return true
+					end
+				end
+			end
+		end
+	end
+	return false
 end
 
 local function getOwnPostureRatio()
@@ -899,9 +927,21 @@ local function engageGuardForEnemy(eChar, hitSec)
 	if not isTargetAllowed(eChar) then return false end
 	local ownRoot, enemyRoot = getRoot(LP.Character), getRoot(eChar)
 	if not ownRoot or not enemyRoot then return false end
-	local inRange = isWithinRangeFast(ownRoot.Position, enemyRoot.Position, Config.DetectionRange)
-	if not inRange then return false end
-	if not isEnemyFacingMe(ownRoot, enemyRoot) then return false end
+
+	local guardRange = getGuardRange()
+	local inGuardRange, dist = isWithinRangeFast(ownRoot.Position, enemyRoot.Position, guardRange)
+
+	-- Düşman uzaktaysa ASLA blok yapma; yaklaşıp saldırıyorsa/saldırı başlattıysa Dash at
+	if not inGuardRange then
+		if State.BlockTarget == eChar then releaseBlock(eChar) end
+		local inDet = isWithinRangeFast(ownRoot.Position, enemyRoot.Position, Config.DetectionRange)
+		if inDet and (Config.AutoSmartDash or Config.DashOnAttack) then
+			return doSmartDash()
+		end
+		return false
+	end
+
+	if not isEnemyFacingMe(ownRoot, enemyRoot, dist) then return false end
 
 	State.ThreatUntil[eChar] = os.clock() + 0.55
 	local posture = getOwnPostureRatio()
@@ -914,9 +954,9 @@ local function engageGuardForEnemy(eChar, hitSec)
 		return doSmartDash()
 	end
 
-	local hold = math.clamp((tonumber(hitSec) or 0.24) * 0.85 + 0.14, 0.24, 0.65)
+	local hold = math.clamp((tonumber(hitSec) or 0.26) * 0.90 + 0.18, 0.26, 0.70)
 	if Config.AutoParry then
-		local okP = doParry(eChar, math.min(hold, 0.42))
+		local okP = doParry(eChar, math.min(hold, 0.45))
 		if okP then return true end
 	end
 	if Config.AutoBlock then
@@ -936,7 +976,7 @@ local function computeImpactDelay(trk, hitSec, isParry)
 	local lagBoost = State.PingMs >= 160 and 0.08 or 0.03
 	local leadSec = isParry
 		and (Config.ParryMode == "Timed" and math.clamp(leadMs / 1000, 0.08, 0.35) or 0.08)
-		or 0.07
+		or 0.08
 	local impactAt = math.max(hitSec - leadSec, 0)
 	local remaining = (impactAt - timePos) / speed - pingLead - lagBoost
 	return math.max(remaining, 0)
@@ -962,8 +1002,19 @@ local function scheduleEnemy(eChar, trk)
 
 	local lr, er = getRoot(LP.Character), getRoot(eChar)
 	if not lr or not er then return end
-	if not isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange) then return end
-	if not isEnemyFacingMe(lr, er) then return end
+	local inDet, dist = isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange)
+	if not inDet then return end
+
+	-- Düşman uzaktayken saldırı animasyonu başlatırsa blok yerine Dash at
+	local guardRange = getGuardRange()
+	if dist > guardRange then
+		if Config.DashOnAttack or Config.AutoSmartDash then
+			doSmartDash()
+		end
+		return
+	end
+
+	if not isEnemyFacingMe(lr, er, dist) then return end
 
 	local now = os.clock()
 	local lastTrkTime = State.TrackCooldowns[trk]
@@ -1006,9 +1057,14 @@ local function scheduleEnemy(eChar, trk)
 		engageGuardForEnemy(eChar, hitSec)
 	else
 		task.delay(delaySec, function()
-			if State.Running and trk.IsPlaying and eChar.Parent and isAlive(eChar) then
-				engageGuardForEnemy(eChar, hitSec)
-			end
+			if not State.Running or not trk.IsPlaying or not eChar.Parent or not isAlive(eChar) then return end
+			if not isTargetAllowed(eChar) then return end
+			local curLr, curEr = getRoot(LP.Character), getRoot(eChar)
+			if not curLr or not curEr then return end
+			local stillNear, curDist = isWithinRangeFast(curLr.Position, curEr.Position, getGuardRange())
+			if not stillNear then return end
+			if not isEnemyFacingMe(curLr, curEr, curDist) then return end
+			engageGuardForEnemy(eChar, hitSec)
 		end)
 	end
 end
@@ -1030,6 +1086,14 @@ local function attachEnemy(c)
 		local function onAttackAttr()
 			if not State.Running or (not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack) then return end
 			if c:GetAttribute(TargetConfig.Attributes.Attacking) == true or c:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
+				local lr, er = getRoot(LP.Character), getRoot(c)
+				if not lr or not er then return end
+				local inDet, dist = isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange)
+				if not inDet then return end
+				if dist > getGuardRange() then
+					if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash() end
+					return
+				end
 				State.ThreatUntil[c] = os.clock() + 0.65
 				local hum = c:FindFirstChildOfClass("Humanoid")
 				if hum then
@@ -1117,7 +1181,6 @@ local function refreshNPCs()
 		end
 	end
 
-	-- Gerçek oyuncuları da hedef havuzuna ekle (TargetMode = Player / Both için)
 	for _, plr in ipairs(Players:GetPlayers()) do
 		if plr ~= LP and plr.Character then
 			registerPossibleNPC(plr.Character)
@@ -1727,7 +1790,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (AABB Eleme + High-Ping Track Fallback + Counter Crit)
+-- SWEEP & COMBAT STEP (Yakında Blok/Parry • Uzakta Dash • Counter Crit)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -1768,11 +1831,12 @@ local function stepCombat()
 	local ownPos = lr.Position
 	local detRange = Config.DetectionRange
 	local meleeRange = Config.MeleeRange
+	local guardRange = getGuardRange()
 	local bestC, bestD = nil, detRange
 	local bestHp = math.huge
 	local isLowestHp = Config.TargetPriority == "LowestHP"
 	local anyThreatActive = false
-	local highPingFallback = State.PingMs > 180 and (Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack)
+	local wantGuard = Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack
 
 	for i = 1, #State.NPCs do
 		local c = State.NPCs[i]
@@ -1783,23 +1847,24 @@ local function stepCombat()
 				if inRange then
 					local refs = State.NPCRefs[c]
 					local hum = refs and refs.Hum
-					if highPingFallback and hum then
-						for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
-							if trk.Animation then
-								local aid = extId(trk.Animation.AnimationId)
-								if not TargetConfig.CombatData.IgnoreAnimIds[aid] and not TargetConfig.CombatData.BlkIds[aid] then
-									local nm = (trk.Animation.Name or "") .. " " .. (trk.Name or "")
-									if not hasAny(nm, TargetConfig.CombatData.NonCombatAnimWords) then
-										scheduleEnemy(c, trk)
-									end
-								end
+					local atk = isEnemyAttackingState(c)
+
+					if wantGuard then
+						if d <= guardRange then
+							-- Yakın dövüş savunma menzili: saldırı varsa hemen Blok/Parry
+							if atk and isEnemyFacingMe(lr, er, d) then
+								anyThreatActive = true
+								engageGuardForEnemy(c, 0.28)
+							end
+						else
+							-- Düşman uzaktayken asla blok yapma; Dash ile mesafe kapat/kaçın
+							if State.BlockTarget == c then
+								releaseBlock(c)
+							end
+							if (Config.AutoSmartDash or Config.DashOnAttack) and (atk or d > (meleeRange + 4)) then
+								doSmartDash()
 							end
 						end
-					end
-
-					if isEnemyAttackingState(c) and d <= (meleeRange + 6) and isEnemyFacingMe(lr, er) then
-						anyThreatActive = true
-						engageGuardForEnemy(c, 0.24)
 					end
 
 					if isLowestHp then
@@ -1821,9 +1886,10 @@ local function stepCombat()
 	if State.Blocking and State.BlockTarget then
 		local bt = State.BlockTarget
 		local bRoot = getRoot(bt)
-		local bInRange = bRoot and isWithinRangeFast(ownPos, bRoot.Position, detRange) or false
-		if not bt.Parent or not isAlive(bt) or (not isEnemyAttackingState(bt) and now >= State.BlkUntil)
-			or not bInRange or not (Config.AutoBlock or Config.AutoParry) then
+		local bInGuardRange = bRoot and isWithinRangeFast(ownPos, bRoot.Position, guardRange) or false
+		if not bt.Parent or not isAlive(bt) or not bInGuardRange
+			or (not isEnemyAttackingState(bt) and now >= State.BlkUntil)
+			or not (Config.AutoBlock or Config.AutoParry) then
 			releaseBlock(bt)
 		end
 	end
@@ -2135,21 +2201,21 @@ local function bindDropdown(tab, key, title, values, cb)
 end
 
 -- COMBAT TAB
-bindToggle(tCombat, "AutoParry", "Auto Parry (Animasyon Anında)", "Düşman saldırı animasyonunda vuruş anı parry atar", function()
+bindToggle(tCombat, "AutoParry", "Auto Parry (Animasyon Anında)", "Yakın saldırı animasyonunda vuruş anı parry atar", function()
 	refreshTouchButtons()
 	if not Config.AutoParry and not Config.AutoBlock then releaseBlock() end
 end)
 bindDropdown(tCombat, "ParryMode", "Parry Timing Mode", TargetConfig.ParryModes)
 bindSlider(tCombat, "ParryLeadMs", "Timed Parry Lead (ms)", "Timed modunda vuruştan önce blok/parry payı", 80, 350, 10)
-bindToggle(tCombat, "AutoBlock", "Auto Block (Animasyon Anında)", "Sadece düşman saldırı animasyonu vuracağı an blok tutar", function()
+bindToggle(tCombat, "AutoBlock", "Auto Block (Yakın Saldırıda)", "Yaklaşan düşman saldırı yaptığında blok tutar", function()
 	refreshTouchButtons()
 	if not Config.AutoBlock and not Config.AutoParry then releaseBlock() end
 end)
 bindDropdown(tCombat, "TargetMode", "Target Mode (PvP/NPC)", TargetConfig.TargetModes, refreshNPCs)
 bindToggle(tCombat, "FacingFilter", "Facing Dot Filter", "Sadece sana dönük saldırılarda blok/parry atar")
 bindToggle(tCombat, "AnimAutoLearn", "Anim ID Auto-Learner", "Yeni saldırı animasyonlarını Log ve Console'a yazar")
-bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash", "Guard kırılınca veya Feint gelince Dash atar", refreshTouchButtons)
-bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Saldırıda Kaç)", "Düşman saldırırken Dash atarak kaçar", refreshTouchButtons)
+bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash", "Düşman uzaktayken veya guard kırılınca Dash atar", refreshTouchButtons)
+bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Uzak/Saldırı Dash)", "Uzaktaki veya saldıran düşmana karşı Dash kullanır", refreshTouchButtons)
 bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.35, 3.0, 0.05)
 bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik)", "Karşı kritik ve yakından ağır saldırı atar", refreshTouchButtons)
 bindToggle(tCombat, "AutoLight", "Auto Light (M1)", "Yakındaki hedefe otomatik hafif saldırı yapar")
@@ -2157,8 +2223,8 @@ bindToggle(tCombat, "AutoEquipWeapon", "Auto Equip Weapon", "Silah elinde değil
 bindToggle(tCombat, "AutoSkill", "Auto Skill (Race Skills)", "Sadece mevcut ırkın aktif skillerini kullanır", scanCombatButtonsAndSkills)
 bindToggle(tCombat, "MobileSafeMode", "Mobile Safe Mode", "PC tuş simülasyonunu kapatır", releaseBlock)
 bindDropdown(tCombat, "TargetPriority", "Target Priority", TargetConfig.TargetPriorities)
-bindSlider(tCombat, "DetectionRange", "Detection Range (studs)", "Düşman algılama mesafesi", 8, 45, 0.5)
-bindSlider(tCombat, "MeleeRange", "Melee Range (studs)", "Heavy/M1 ve yakın blok mesafesi", 4, 18, 0.5)
+bindSlider(tCombat, "DetectionRange", "Detection Range (studs)", "Düşman algılama ve uzak Dash mesafesi", 8, 45, 0.5)
+bindSlider(tCombat, "MeleeRange", "Melee Range (studs)", "Yakın saldırı ve blok/parry mesafesi", 4, 18, 0.5)
 bindSlider(tCombat, "BlockHoldDuration", "Block Hold Duration (s)", "Blok tutma süresi", 0.25, 1.0, 0.05)
 
 tCombat:Button({
