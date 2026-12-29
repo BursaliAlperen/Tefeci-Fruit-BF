@@ -1,5 +1,5 @@
--- TF HUB | BLOX FRUITS COMBAT V.2.1 (WINDUI)
--- Combat-Only Aim/Lock • No Hold-Stick Fix • Busy Tool-Swap Guard • Ice Safe • Logs
+-- TF HUB | BLOX FRUITS COMBAT V.2.2 (WINDUI)
+-- Enemy SafeZone Instant Unlock • Combat-Only Aim/Lock • No Hold-Stick • Deep Skill Scan • Logs
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
@@ -103,8 +103,7 @@ local Config = {
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.55,
 	WeaponType = "Blox Fruit", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest",
 	AttackRange = 110, AutoPunishFrozen = false, SmartRivalLock = true,
-	OnlyCombatTargets = true, -- Savaşta olmadığın kişilere aim ve kilit atmayı yasaklar
-	ComboData = "[]",
+	OnlyCombatTargets = true, ComboData = "[]",
 
 	SilentAim = false, SilentAimPrediction = 0.14, DynamicCamLock = false, CamSmoothness = 0.28,
 	CamLockOnlyInCombat = true, HitboxExpander = false, HitboxSize = 12,
@@ -273,7 +272,6 @@ end
 
 local function pressKey(kc, hold)
 	if not kc or not State.Running or isTouchMode() then return false end
-	-- Aynı tuş zaten basılıysa tekrar basma (takılı kalmayı önler)
 	if State.HeldKeys[kc] then return false end
 	State.ScriptCasting = true; State.HeldKeys[kc] = true
 	local ok = pcall(function() VIM:SendKeyEvent(true, kc, false, game) end)
@@ -358,11 +356,19 @@ local function isGuiActuallyVisible(obj)
 	return false
 end
 
+-- Düşman Safe Zone içindeyse (ben Safe Zone dışında olsam bile) kesin olarak algıla
 local function isCharInSafeZone(char)
 	if not char then return false end
 	if char:FindFirstChildOfClass("ForceField") or char:FindFirstChild("SafeZone") then return true end
 	if char:GetAttribute("SafeZone") == true or char:GetAttribute("InSafeZone") == true then return true end
-	local r = getRoot(char); if r and isPositionInSafeZone(r.Position) then return true end
+	local plr = Players:GetPlayerFromCharacter(char)
+	if plr and (plr:GetAttribute("SafeZone") == true or plr:GetAttribute("InSafeZone") == true) then return true end
+	local r = getRoot(char)
+	if r then
+		if isPositionInSafeZone(r.Position) then return true end
+		local vel = r.AssemblyLinearVelocity
+		if vel.Magnitude > 4 and isPositionInSafeZone(r.Position + vel * 0.45) then return true end
+	end
 	return false
 end
 
@@ -402,9 +408,10 @@ local function updatePlayerZoneAndPvPState()
 	if pvpDis and pvpDis:IsA("GuiObject") then State.InPvP = not isGuiActuallyVisible(pvpDis) else State.InPvP = (LP and LP:GetAttribute("PvP") == true) or State.InCombat end
 end
 
--- RIVAL & SAVAŞ TAKİBİ (Gelen + Giden Hasar)
+-- RIVAL & SAVAŞ TAKİBİ
 local function markCombatThreat(model, duration, isMainRival)
 	if tick() < State.DeadLockUntil or not isAlive(LP and LP.Character) or not isAlive(model) then return end
+	if Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
 	local plr = Players:GetPlayerFromCharacter(model)
 	if plr and (isAllyOrTeammate(plr) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model))) then return end
 	local untilT = tick() + (duration or 18)
@@ -418,6 +425,7 @@ local function detectAttackerOnDamage()
 	local bestM, bestScore = nil, math.huge
 	local function check(model, isPlr)
 		if not model or model == lc or not isAlive(model) then return end
+		if Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
 		local plr = isPlr and Players:GetPlayerFromCharacter(model) or nil
 		if plr and (isAllyOrTeammate(plr) or isTradingOrSitting(model) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model))) then return end
 		local r = getRoot(model); if not r then return end
@@ -611,6 +619,7 @@ local function setupDynamicCamLock()
 		if not State.Running or not Config.DynamicCamLock or tick() < State.DeadLockUntil then return end
 		if Config.PauseInSafeZone and State.InSafeZone then return end
 		local target = State.CurrentTarget; if not target or not isAlive(target) then return end
+		if Config.SkipSafeZoneTargets and isCharInSafeZone(target) then return end
 		if Config.CamLockOnlyInCombat and target ~= State.ActiveRival and (State.ThreatMap[target] or 0) <= tick() then return end
 		local cam = Workspace.CurrentCamera; local tr = getRoot(target); local pred = getPredictedTargetCF(target)
 		if cam and tr and pred then
@@ -632,6 +641,7 @@ end
 
 local function doFlashStepBehind(targetChar)
 	if (Config.PauseInSafeZone and State.InSafeZone) or not isAlive(targetChar) or tick() < State.DeadLockUntil or tick() < State.UserBusyUntil then return end
+	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return end
 	local now = tick(); if not State.Running or (now - State.LastFlashStep) < 1.5 then return end
 	local lc = LP and LP.Character; local lr = getRoot(lc); local hum = getHum(lc)
 	if not isCharMovable(lc, lr, hum) then return end
@@ -666,7 +676,6 @@ end
 local function doSmartGameDash(reason, threatModel, allTargets)
 	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil or tick() < State.UserBusyUntil then return end
 	local now = tick()
-	-- Skill atarken araya girip Q basma
 	if (reason == "GAP CLOSE" or reason == "STRAFE") and (now - State.LastSkillCast < 0.80) then return end
 	local cd = (reason == "ESCAPE" or reason == "MULTI") and 0.65 or 1.60
 	if not State.Running or (now - State.LastDash) < cd then return end
@@ -825,18 +834,19 @@ local function equipSelectedWeapon(forceType)
 end
 
 local function dumpSkillsTreeToLog()
-	local m = PG and PG:FindFirstChild("Main")
-	local sk = m and m:FindFirstChild("Skills")
-	if not sk then addLog("WARN", "Main.Skills bulunamadı! PG.Main=" .. tostring(m ~= nil)); return end
-	local lines = {}
-	for _, d in ipairs(sk:GetDescendants()) do
-		if d:IsA("GuiObject") and d.Visible then
-			local txt = d:IsA("TextLabel") and (" Text='" .. d.Text .. "'") or ""
-			table.insert(lines, string.format("%s [%s]%s", d.Name, d.ClassName, txt))
-			if #lines >= 20 then break end
+	if not PG then addLog("WARN", "PlayerGui bulunamadı!"); return end
+	local found = {}
+	for _, d in ipairs(PG:GetDescendants()) do
+		if d:IsA("GuiObject") then
+			local n = string.lower(d.Name)
+			local isKey = (d:IsA("TextLabel") or d:IsA("TextButton")) and (d.Text == "Z" or d.Text == "X" or d.Text == "C" or d.Text == "V" or d.Text == "F")
+			if isKey or string.find(n, "skill") or string.find(n, "move") then
+				table.insert(found, d:GetFullName() .. " [" .. d.ClassName .. ", Vis=" .. tostring(d.Visible) .. "]")
+				if #found >= 18 then break end
+			end
 		end
 	end
-	addLog("INFO", "Skills Ağacı (" .. #lines .. "): " .. (#lines > 0 and table.concat(lines, " | ") or "Görünür eleman yok"))
+	addLog("INFO", "PG Tarama (" .. #found .. "): " .. (#found > 0 and table.concat(found, "\n") or "Hiçbir skill/tuş UI'ı bulunamadı."))
 end
 
 local function refreshSkillCache(forceLog)
@@ -846,10 +856,10 @@ local function refreshSkillCache(forceLog)
 	State.LastCachedTool = curTool; State.LastSkillScan = now
 	table.clear(State.SkillCache); table.clear(State.SkillBtnCache)
 
-	local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
-	if not sk then if forceLog then addLog("WARN", "PlayerGui.Main.Skills yok!") end; return end
-
+	if not PG then return end
+	local sk = (PG:FindFirstChild("Main") and PG.Main:FindFirstChild("Skills")) or PG:FindFirstChild("Skills", true) or PG
 	local foundCount = 0
+
 	for _, obj in ipairs(sk:GetDescendants()) do
 		if obj:IsA("GuiObject") and obj.Name ~= "Title" and isGuiActuallyVisible(obj) then
 			local keyHits = 0
@@ -858,22 +868,25 @@ local function refreshSkillCache(forceLog)
 				local matchedKey = nil
 				for _, k in ipairs(SkillKeys) do
 					if obj.Name == k or string.find(obj.Name, "^" .. k .. " ") or string.find(obj.Name, "%[" .. k .. "%]") then matchedKey = k; break end
+					if (obj:IsA("TextLabel") or obj:IsA("TextButton")) and (obj.Text == k or string.find(obj.Text, "%[" .. k .. "%]")) then matchedKey = k; break end
 					for _, ch in ipairs(obj:GetChildren()) do
 						if ch:IsA("TextLabel") and (ch.Text == k or string.find(ch.Text, "%[" .. k .. "%]")) then matchedKey = k; break end
 					end
 					if matchedKey then break end
 				end
 				if matchedKey then
-					local cd = obj:FindFirstChild("Cooldown", true)
+					local slot = obj:IsA("TextLabel") and obj.Parent or obj
+					local cd = slot:FindFirstChild("Cooldown", true)
 					if cd and cd:IsA("GuiObject") then State.SkillCache[matchedKey] = cd end
 					local btns = State.SkillBtnCache[matchedKey] or {}
-					if obj:IsA("GuiButton") then table.insert(btns, obj) end
-					for _, sub in ipairs(obj:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
+					if slot:IsA("GuiButton") then table.insert(btns, slot) end
+					for _, sub in ipairs(slot:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
 					if #btns > 0 then State.SkillBtnCache[matchedKey] = btns; foundCount = foundCount + 1 end
 				end
 			end
 		end
 	end
+
 	if forceLog then
 		addLog("INFO", string.format("Skill Cache [%s]: %d buton slotu bulundu.", curTool and curTool.Name or "None", foundCount))
 		if foundCount == 0 then dumpSkillsTreeToLog() end
@@ -892,6 +905,7 @@ local function performAutoM1(targetChar, forceToolType)
 	if Config.NoM1 or tick() < State.UserBusyUntil then return end
 	local lc = LP and LP.Character
 	if tick() < State.DeadLockUntil or not isAlive(lc) or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return end
+	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return end
 	local now = tick()
@@ -902,16 +916,13 @@ local function performAutoM1(targetChar, forceToolType)
 	pcall(function() tool:Activate() end)
 end
 
--- BASILI TUTMA KILIDI YOK: MouseButton1Down KESİNLİKLE ÇAĞRILMAZ
 local function fireSkillButtonObj(btn)
 	if not btn or not btn:IsA("GuiButton") or not btn.Visible then return false end
 	State.ScriptCasting = true
 	local fired = false
 	if fireGuiSignal(btn.Activated) then fired = true end
 	if fireGuiSignal(btn.MouseButton1Click) then fired = true end
-	if type(firesignal) == "function" then
-		if pcall(firesignal, btn.TouchTap) then fired = true end
-	end
+	if type(firesignal) == "function" then if pcall(firesignal, btn.TouchTap) then fired = true end end
 	State.ScriptCasting = false
 	return fired
 end
@@ -935,6 +946,7 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	if not State.Running or tick() < State.DeadLockUntil or tick() < State.UserBusyUntil then return false end
 	local lc = LP and LP.Character
 	if not isAlive(lc) or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return false end
+	if Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar) then return false end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return false end
 
@@ -956,7 +968,7 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 				if t and matchWeaponTool(t, forceToolType) then equipped = true; break end
 				RunService.Heartbeat:Wait()
 			end
-			if equipped and State.Running and tick() >= State.DeadLockUntil and tick() >= State.UserBusyUntil and isAlive(targetChar) and not (Config.PauseInSafeZone and State.InSafeZone) then
+			if equipped and State.Running and tick() >= State.DeadLockUntil and tick() >= State.UserBusyUntil and isAlive(targetChar) and not (Config.PauseInSafeZone and State.InSafeZone) and not (Config.SkipSafeZoneTargets and isCharInSafeZone(targetChar)) then
 				State.LastCachedTool = nil
 				if castSkillNow(keyStr, kc, forceToolType) then State.LastSkillCast = tick(); markCombatThreat(targetChar, 14, true) end
 			end
@@ -1032,12 +1044,13 @@ local function stepHakiRaceAndPvP()
 	end
 end
 
--- SAVAŞTA OLUNAN HEDEFLERİ TESPİT ETME + SEÇİM
+-- SAVAŞTA OLUNAN HEDEFLER + SAFE ZONE KORUMASI
 local function scanOutgoingCombatHits(lr)
 	local now = tick()
 	local recentlyAttacked = (now - State.LastManualAction < 2.2) or (now - State.LastAttack < 1.5) or (now - State.LastSkillCast < 1.5)
 	local function chkModel(m)
 		if not isAlive(m) then return end
+		if Config.SkipSafeZoneTargets and isCharInSafeZone(m) then return end
 		local h = getHum(m); local r = getRoot(m)
 		if not h or not r then return end
 		local prev = State.EnemyLastHP[m]
@@ -1057,10 +1070,16 @@ local function getNearbyTargets()
 	local now = tick()
 	scanOutgoingCombatHits(lr)
 
-	for m, exp in pairs(State.ThreatMap) do if not isAlive(m) or now > exp then State.ThreatMap[m] = nil end end
+	for m, exp in pairs(State.ThreatMap) do
+		if not isAlive(m) or now > exp or (Config.SkipSafeZoneTargets and isCharInSafeZone(m)) then
+			State.ThreatMap[m] = nil
+		end
+	end
 	if State.ActiveRival then
 		local rPlr = Players:GetPlayerFromCharacter(State.ActiveRival)
-		if not isAlive(State.ActiveRival) or now > State.RivalUntil or (rPlr and Config.SkipPvPOffTargets and not isPlayerPvPEnabled(rPlr, State.ActiveRival)) then
+		if not isAlive(State.ActiveRival) or now > State.RivalUntil
+			or (Config.SkipSafeZoneTargets and isCharInSafeZone(State.ActiveRival))
+			or (rPlr and Config.SkipPvPOffTargets and not isPlayerPvPEnabled(rPlr, State.ActiveRival)) then
 			if State.ActiveRival.Parent and getHum(State.ActiveRival) and getHum(State.ActiveRival).Health <= 0 then State.Kills = State.Kills + 1 end
 			State.ActiveRival = nil
 		end
@@ -1069,20 +1088,18 @@ local function getNearbyTargets()
 	local list = {}
 	local function consider(model, plr)
 		if not model or model == lc or not model:IsA("Model") or not isAlive(model) then return end
+		-- Düşman Safe Zone'da ise (biz Safe Zone'da olmasak bile) kesinlikle kilitleme
+		if Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
 		if plr then
 			if isAllyOrTeammate(plr) or isTradingOrSitting(model) then return end
 			if Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model) then return end
-			if Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
 		end
 		local r = getRoot(model); local h = getHum(model); if not r or not h then return end
 		local d = (r.Position - lr.Position).Magnitude
 		local isRival = (model == State.ActiveRival)
 		local isThreat = ((State.ThreatMap[model] or 0) > now)
 
-		-- Savaşta olmadığın kişilere aim ve kilitleme YASAK
-		if Config.OnlyCombatTargets and not (isRival or isThreat) then
-			return
-		end
+		if Config.OnlyCombatTargets and not (isRival or isThreat) then return end
 
 		if d <= ((isRival or isThreat) and (Config.AttackRange * 1.45) or Config.AttackRange) then
 			table.insert(list, { model = model, root = r, hum = h, dist = d, isPlayer = (plr ~= nil), isRival = isRival, isThreat = isThreat, frozen = isTargetStunnedOrFrozen(model) })
@@ -1115,7 +1132,7 @@ end
 
 -- HIGHLIGHT & ESP
 local function updateTargetHighlight(targetModel, isRival)
-	if not Config.TargetHighlight or not targetModel or not isAlive(targetModel) then
+	if not Config.TargetHighlight or not targetModel or not isAlive(targetModel) or (Config.SkipSafeZoneTargets and isCharInSafeZone(targetModel)) then
 		if State.HighlightObj then pcall(function() State.HighlightObj:Destroy() end); State.HighlightObj = nil end
 		return
 	end
@@ -1243,9 +1260,9 @@ local winW = isMob and math.min(400, math.floor(vp.X * 0.62)) or 520
 local winH = isMob and math.min(265, math.floor(vp.Y * 0.68)) or 360
 
 Window = WindUI:CreateWindow({
-	Title = "TF HUB | BLOX FRUITS COMBAT V.2.1",
+	Title = "TF HUB | BLOX FRUITS COMBAT V.2.2",
 	Icon = "sword",
-	Author = "Combat-Only Lock • Zero Hold Stick",
+	Author = "SafeZone Guard • Combat-Only Lock",
 	Folder = "TFHub_BF",
 	Size = UDim2.fromOffset(winW, winH),
 	Theme = "Dark",
@@ -1330,7 +1347,7 @@ uiSafe(function() TabSettings:Button({ Title = "Load Saved Config", Callback = f
 uiSafe(function() TabSettings:Button({ Title = "Unload Hub", Callback = unloadHub }) end)
 
 uiSafe(function() TabLogs:Button({ Title = "COPY LOGS (Tek Tıkla Kopyala)", Callback = copyLogsToClipboard }) end)
-uiSafe(function() TabLogs:Button({ Title = "SCAN SKILLS UI (Skill Ağacını Tara)", Callback = function() refreshSkillCache(true) end }) end)
+uiSafe(function() TabLogs:Button({ Title = "SCAN SKILLS UI (PlayerGui Tara)", Callback = function() refreshSkillCache(true) end }) end)
 uiSafe(function() TabLogs:Button({ Title = "CLEAR LOGS", Callback = function() table.clear(State.Logs); State.ErrCount = 0; refreshLogUI() end }) end)
 
 -- BAŞLANGIÇ
@@ -1338,7 +1355,7 @@ hookSafeZoneFolder()
 hookSafeZoneNotifications()
 setupDynamicCamLock()
 generateBestComboForLoadout()
-addLog("INFO", "TF HUB V.2.1 başlatıldı. OnlyCombatTargets=true | VIMOnMobile=" .. tostring(not isTouchMode()))
+addLog("INFO", "TF HUB V.2.2 başlatıldı. OnlyCombatTargets=true | SkipSafeZoneTargets=true")
 refreshLogUI()
 
 if LP then
@@ -1409,6 +1426,10 @@ end))
 
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
+	-- Düşman Safe Zone'a girdiyse (biz Safe Zone'da olmasak bile) anında aim ve highlight'ı bırak
+	if State.CurrentTarget and (not isAlive(State.CurrentTarget) or (Config.SkipSafeZoneTargets and isCharInSafeZone(State.CurrentTarget))) then
+		State.CurrentTarget = nil; State.CachedAimCF = nil; State.TargetName = "None"; updateTargetHighlight(nil)
+	end
 	if Config.SilentAim and State.CurrentTarget and isAlive(State.CurrentTarget) and not (Config.PauseInSafeZone and State.InSafeZone) then
 		State.CachedAimCF = getPredictedTargetCF(State.CurrentTarget)
 	else
