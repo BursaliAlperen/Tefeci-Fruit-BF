@@ -1,5 +1,5 @@
--- TEFECİ HUB | BLOX FRUITS COMBAT V2.3 (TEFECİ UI v2.0)
--- No Low-HP Retreat (Fights <25% HP) • Hold-Skill Support • 2nd-Order Prediction • SafeZone Guard
+-- TEFECİ HUB | BLOX FRUITS COMBAT V2.3 (TEFECİ UI v2.0.2 FIXED)
+-- Fixed TefeciUI._theme • No <25% HP Retreat • Hold-Skill • 2nd-Order Pred • SafeZone Guard • Logs
 
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
@@ -23,7 +23,7 @@ local env = (type(getgenv) == "function" and getgenv()) or _G
 if type(env[HUB_TAG]) == "function" then pcall(env[HUB_TAG]) end
 
 -- ============================================================================
--- TEFECİ UI Library v2.0
+-- TEFECİ UI Library v2.0.2 (TefeciUI._theme Düzeltmeli)
 -- ============================================================================
 local LOGO_URL = "https://tefeci-hub.ai.studio/assets/aistudio/ddaeba1e-6d86-4373-a208-e09d1b08dbe4_8a7ae0b7.jpeg"
 local LOGO_CACHE_FILE = "tefecihub_th_logo.jpg"
@@ -74,7 +74,7 @@ local ICON_GLYPHS = {
 }
 
 local TefeciUI = {
-  Version = "2.0.1", Themes = THEMES, Flags = {}, _themeName = "TH Neon", _theme = THEMES["TH Neon"],
+  Version = "2.0.2", Themes = THEMES, Flags = {}, _themeName = "TH Neon", _theme = THEMES["TH Neon"],
   _screen = nil, _notifyHolder = nil, _conns = {}, _themeCallbacks = {},
 }
 
@@ -190,32 +190,32 @@ function TefeciUI:CreateWindow(config)
 
   local main = Instance.new("Frame"); main.Name = "MainWindow"; main.AnchorPoint = isMob and Vector2.new(0, 0.5) or Vector2.new(0.5, 0.5)
   main.Position = isMob and UDim2.new(0, 14, 0.5, 0) or UDim2.new(0.5, 0, 0.5, 0); main.Size = UDim2.new(0, winW, 0, winH)
-  main.BackgroundColor3 = self._theme.Bg; main.BackgroundTransparency = 0.04; main.BorderSizePixel = 0; main.ClipsDescendants = true; main.Parent = sg; corner(main, 16)
+  main.BackgroundColor3 = TefeciUI._theme.Bg; main.BackgroundTransparency = 0.04; main.BorderSizePixel = 0; main.ClipsDescendants = true; main.Parent = sg; corner(main, 16)
   local mainScale = Instance.new("UIScale"); mainScale.Scale = 0.9; mainScale.Parent = main; tween(mainScale, { Scale = 1 }, 0.28, Enum.EasingStyle.Back)
-  local outerStroke = stroke(main, self._theme.Accent, 1.4, 0.2); local outerGrad = grad(outerStroke, self._theme.Accent2, self._theme.Accent, 0)
+  local outerStroke = stroke(main, TefeciUI._theme.Accent, 1.4, 0.2); local outerGrad = grad(outerStroke, TefeciUI._theme.Accent2, TefeciUI._theme.Accent, 0)
   local rotAngle = 0; uiConnect(RunService.RenderStepped, function(dt) if outerGrad and outerGrad.Parent and main.Visible then rotAngle = (rotAngle + dt * 42) % 360; outerGrad.Rotation = rotAngle end end)
   local szCon = Instance.new("UISizeConstraint"); szCon.MinSize = Vector2.new(280, 220); szCon.MaxSize = Vector2.new(720, 500); szCon.Parent = main
 
   local pill = Instance.new("TextButton"); pill.Visible = false; pill.Position = UDim2.new(0, 18, 0, 84); pill.Size = UDim2.new(0, 138, 0, 38)
-  pill.BackgroundColor3 = self._theme.Bg; pill.Text = ""; pill.AutoButtonColor = false; pill.Parent = sg; corner(pill, 19)
-  local pillSt = stroke(pill, self._theme.Accent, 1.3, 0.15); local pillLogo = createLogoBadge(pill, 26); pillLogo.Position = UDim2.new(0, 6, 0.5, -13)
-  local pillTxt = Instance.new("TextLabel"); pillTxt.Position = UDim2.new(0, 38, 0, 0); pillTxt.Size = UDim2.new(1, -44, 1, 0); pillTxt.BackgroundTransparency = 1; pillTxt.Font = Enum.Font.GothamBold; pillTxt.TextSize = 11; pillTxt.TextColor3 = self._theme.Text; pillTxt.TextXAlignment = Enum.TextXAlignment.Left; pillTxt.Text = title; pillTxt.Parent = pill
+  pill.BackgroundColor3 = TefeciUI._theme.Bg; pill.Text = ""; pill.AutoButtonColor = false; pill.Parent = sg; corner(pill, 19)
+  local pillSt = stroke(pill, TefeciUI._theme.Accent, 1.3, 0.15); local pillLogo = createLogoBadge(pill, 26); pillLogo.Position = UDim2.new(0, 6, 0.5, -13)
+  local pillTxt = Instance.new("TextLabel"); pillTxt.Position = UDim2.new(0, 38, 0, 0); pillTxt.Size = UDim2.new(1, -44, 1, 0); pillTxt.BackgroundTransparency = 1; pillTxt.Font = Enum.Font.GothamBold; pillTxt.TextSize = 11; pillTxt.TextColor3 = TefeciUI._theme.Text; pillTxt.TextXAlignment = Enum.TextXAlignment.Left; pillTxt.Text = title; pillTxt.Parent = pill
   local pillWasMoved = makeDraggable(pill, pill)
 
-  local header = Instance.new("Frame"); header.Size = UDim2.new(1, 0, 0, 52); header.BackgroundColor3 = self._theme.Sidebar; header.BorderSizePixel = 0; header.Parent = main; makeDraggable(header, main)
+  local header = Instance.new("Frame"); header.Size = UDim2.new(1, 0, 0, 52); header.BackgroundColor3 = TefeciUI._theme.Sidebar; header.BorderSizePixel = 0; header.Parent = main; makeDraggable(header, main)
   local hLogo = createLogoBadge(header, 32); hLogo.Position = UDim2.new(0, 12, 0.5, -16)
-  local hLine = Instance.new("Frame"); hLine.AnchorPoint = Vector2.new(0, 1); hLine.Position = UDim2.new(0, 0, 1, 0); hLine.Size = UDim2.new(1, 0, 0, 1); hLine.BackgroundColor3 = self._theme.Stroke; hLine.BorderSizePixel = 0; hLine.Parent = header
+  local hLine = Instance.new("Frame"); hLine.AnchorPoint = Vector2.new(0, 1); hLine.Position = UDim2.new(0, 0, 1, 0); hLine.Size = UDim2.new(1, 0, 0, 1); hLine.BackgroundColor3 = TefeciUI._theme.Stroke; hLine.BorderSizePixel = 0; hLine.Parent = header
   local tLbl = Instance.new("TextLabel"); tLbl.Position = UDim2.new(0, 52, 0, 8); tLbl.Size = UDim2.new(1, -160, 0, 18); tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.GothamBlack; tLbl.TextSize = isMob and 12 or 14; tLbl.TextColor3 = Color3.new(1, 1, 1); tLbl.TextXAlignment = Enum.TextXAlignment.Left; tLbl.Text = title; tLbl.Parent = header
-  local titleGrad = grad(tLbl, self._theme.Accent2, self._theme.Accent, 0)
-  local sLbl = Instance.new("TextLabel"); sLbl.Position = UDim2.new(0, 52, 0, 27); sLbl.Size = UDim2.new(1, -160, 0, 14); sLbl.BackgroundTransparency = 1; sLbl.Font = Enum.Font.Gotham; sLbl.TextSize = 10; sLbl.TextColor3 = self._theme.Muted; sLbl.TextXAlignment = Enum.TextXAlignment.Left; sLbl.Text = subtitle; sLbl.Parent = header
+  local titleGrad = grad(tLbl, TefeciUI._theme.Accent2, TefeciUI._theme.Accent, 0)
+  local sLbl = Instance.new("TextLabel"); sLbl.Position = UDim2.new(0, 52, 0, 27); sLbl.Size = UDim2.new(1, -160, 0, 14); sLbl.BackgroundTransparency = 1; sLbl.Font = Enum.Font.Gotham; sLbl.TextSize = 10; sLbl.TextColor3 = TefeciUI._theme.Muted; sLbl.TextXAlignment = Enum.TextXAlignment.Left; sLbl.Text = subtitle; sLbl.Parent = header
 
   local function makeHeaderBtn(offsetX, glyph)
-    local b = Instance.new("TextButton"); b.AnchorPoint = Vector2.new(1, 0.5); b.Position = UDim2.new(1, offsetX, 0.5, 0); b.Size = UDim2.new(0, 28, 0, 28); b.BackgroundColor3 = self._theme.Surface; b.TextColor3 = self._theme.Text; b.Font = Enum.Font.GothamBold; b.TextSize = 12; b.Text = glyph; b.Parent = header; corner(b, 8); stroke(b, self._theme.Stroke, 1)
+    local b = Instance.new("TextButton"); b.AnchorPoint = Vector2.new(1, 0.5); b.Position = UDim2.new(1, offsetX, 0.5, 0); b.Size = UDim2.new(0, 28, 0, 28); b.BackgroundColor3 = TefeciUI._theme.Surface; b.TextColor3 = TefeciUI._theme.Text; b.Font = Enum.Font.GothamBold; b.TextSize = 12; b.Text = glyph; b.Parent = header; corner(b, 8); stroke(b, TefeciUI._theme.Stroke, 1)
     onTheme(function(th) b.BackgroundColor3 = th.Surface; b.TextColor3 = th.Text end); return b
   end
   local themeBtn = makeHeaderBtn(-78, "◈"); local minBtn = makeHeaderBtn(-45, "—"); local closeBtn = makeHeaderBtn(-12, "X")
   local themeNames = { "TH Neon", "Amethyst", "Crimson", "Solar Gold", "Obsidian White" }; local tIdx = 1
-  uiConnect(themeBtn.MouseButton1Click, function() tIdx = (tIdx % #themeNames) + 1; self:SetTheme(themeNames[tIdx]); self:Notify({ Title = "Tema", Content = themeNames[tIdx] .. " aktif!", Type = "info", Duration = 2 }) end)
+  uiConnect(themeBtn.MouseButton1Click, function() tIdx = (tIdx % #themeNames) + 1; TefeciUI:SetTheme(themeNames[tIdx]); TefeciUI:Notify({ Title = "Tema", Content = themeNames[tIdx] .. " aktif!", Type = "info", Duration = 2 }) end)
 
   local function setVis(v)
     if v then main.Visible = true; pill.Visible = false; mainScale.Scale = 0.92; tween(mainScale, { Scale = 1 }, 0.22, Enum.EasingStyle.Back)
@@ -223,15 +223,15 @@ function TefeciUI:CreateWindow(config)
   end
   uiConnect(minBtn.MouseButton1Click, function() setVis(false) end)
   uiConnect(pill.MouseButton1Click, function() if not pillWasMoved() then setVis(true) end end)
-  uiConnect(closeBtn.MouseButton1Click, function() if type(config.OnClose) == "function" then pcall(config.OnClose) else self:Destroy() end end)
+  uiConnect(closeBtn.MouseButton1Click, function() if type(config.OnClose) == "function" then pcall(config.OnClose) else TefeciUI:Destroy() end end)
   uiConnect(UserInputService.InputBegan, function(input, gpe) if not gpe and input.KeyCode == toggleKey then setVis(not main.Visible) end end)
 
   local body = Instance.new("Frame"); body.Position = UDim2.new(0, 0, 0, 52); body.Size = UDim2.new(1, 0, 1, -52); body.BackgroundTransparency = 1; body.Parent = main
   local sideW = isMob and 118 or 154
-  local sidebar = Instance.new("ScrollingFrame"); sidebar.Size = UDim2.new(0, sideW, 1, 0); sidebar.BackgroundColor3 = self._theme.Sidebar; sidebar.BorderSizePixel = 0; sidebar.ScrollBarThickness = 2; sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y; sidebar.CanvasSize = UDim2.new(0, 0, 0, 0); sidebar.Parent = body
+  local sidebar = Instance.new("ScrollingFrame"); sidebar.Size = UDim2.new(0, sideW, 1, 0); sidebar.BackgroundColor3 = TefeciUI._theme.Sidebar; sidebar.BorderSizePixel = 0; sidebar.ScrollBarThickness = 2; sidebar.AutomaticCanvasSize = Enum.AutomaticSize.Y; sidebar.CanvasSize = UDim2.new(0, 0, 0, 0); sidebar.Parent = body
   local sp = Instance.new("UIPadding"); sp.PaddingTop = UDim.new(0, 8); sp.PaddingBottom = UDim.new(0, 8); sp.PaddingLeft = UDim.new(0, 8); sp.PaddingRight = UDim.new(0, 8); sp.Parent = sidebar
   local sl = Instance.new("UIListLayout"); sl.Padding = UDim.new(0, 5); sl.Parent = sidebar
-  local div = Instance.new("Frame"); div.Position = UDim2.new(0, sideW, 0, 0); div.Size = UDim2.new(0, 1, 1, 0); div.BackgroundColor3 = self._theme.Stroke; div.BorderSizePixel = 0; div.Parent = body
+  local div = Instance.new("Frame"); div.Position = UDim2.new(0, sideW, 0, 0); div.Size = UDim2.new(0, 1, 1, 0); div.BackgroundColor3 = TefeciUI._theme.Stroke; div.BorderSizePixel = 0; div.Parent = body
   local pages = Instance.new("Frame"); pages.Position = UDim2.new(0, sideW + 1, 0, 0); pages.Size = UDim2.new(1, -(sideW + 1), 1, 0); pages.BackgroundTransparency = 1; pages.Parent = body
 
   onTheme(function(th)
@@ -242,7 +242,7 @@ function TefeciUI:CreateWindow(config)
 
   local WinObj = { _tabs = {}, _active = nil }
   local function selectTab(tabObj)
-    local th = self._theme
+    local th = TefeciUI._theme
     for _, t in ipairs(WinObj._tabs) do local active = (t == tabObj); t._page.Visible = active; tween(t._btn, { BackgroundColor3 = active and th.Accent or th.Surface, BackgroundTransparency = active and 0.1 or 0.55, TextColor3 = active and th.AccentText or th.Muted }, 0.16); t._bar.Visible = active end
     WinObj._active = tabObj
   end
@@ -250,9 +250,9 @@ function TefeciUI:CreateWindow(config)
   function WinObj:CreateTab(tabCfg)
     if type(tabCfg) == "string" then tabCfg = { Name = tabCfg } end; tabCfg = tabCfg or {}
     local label = tostring(tabCfg.Name or "Tab"); local glyph = iconOf(tabCfg.Icon)
-    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, 0, 0, 32); btn.BackgroundColor3 = self._theme.Surface; btn.BackgroundTransparency = 0.55; btn.TextColor3 = self._theme.Muted; btn.Font = Enum.Font.GothamSemibold; btn.TextSize = 11; btn.Text = "  " .. glyph .. "  " .. label; btn.TextXAlignment = Enum.TextXAlignment.Left; btn.TextTruncate = Enum.TextTruncate.AtEnd; btn.AutoButtonColor = false; btn.Parent = sidebar; corner(btn, 9)
-    local bar = Instance.new("Frame"); bar.Position = UDim2.new(0, 0, 0.2, 0); bar.Size = UDim2.new(0, 3, 0.6, 0); bar.BackgroundColor3 = self._theme.Accent2; bar.BorderSizePixel = 0; bar.Visible = false; bar.Parent = btn; corner(bar, 2)
-    local page = Instance.new("ScrollingFrame"); page.Size = UDim2.new(1, 0, 1, 0); page.BackgroundTransparency = 1; page.BorderSizePixel = 0; page.ScrollBarThickness = 3; page.ScrollBarImageColor3 = self._theme.Accent; page.AutomaticCanvasSize = Enum.AutomaticSize.Y; page.CanvasSize = UDim2.new(0, 0, 0, 0); page.Visible = false; page.Parent = pages
+    local btn = Instance.new("TextButton"); btn.Size = UDim2.new(1, 0, 0, 32); btn.BackgroundColor3 = TefeciUI._theme.Surface; btn.BackgroundTransparency = 0.55; btn.TextColor3 = TefeciUI._theme.Muted; btn.Font = Enum.Font.GothamSemibold; btn.TextSize = 11; btn.Text = "  " .. glyph .. "  " .. label; btn.TextXAlignment = Enum.TextXAlignment.Left; btn.TextTruncate = Enum.TextTruncate.AtEnd; btn.AutoButtonColor = false; btn.Parent = sidebar; corner(btn, 9)
+    local bar = Instance.new("Frame"); bar.Position = UDim2.new(0, 0, 0.2, 0); bar.Size = UDim2.new(0, 3, 0.6, 0); bar.BackgroundColor3 = TefeciUI._theme.Accent2; bar.BorderSizePixel = 0; bar.Visible = false; bar.Parent = btn; corner(bar, 2)
+    local page = Instance.new("ScrollingFrame"); page.Size = UDim2.new(1, 0, 1, 0); page.BackgroundTransparency = 1; page.BorderSizePixel = 0; page.ScrollBarThickness = 3; page.ScrollBarImageColor3 = TefeciUI._theme.Accent; page.AutomaticCanvasSize = Enum.AutomaticSize.Y; page.CanvasSize = UDim2.new(0, 0, 0, 0); page.Visible = false; page.Parent = pages
     local pp = Instance.new("UIPadding"); pp.PaddingTop = UDim.new(0, 10); pp.PaddingBottom = UDim.new(0, 12); pp.PaddingLeft = UDim.new(0, 10); pp.PaddingRight = UDim.new(0, 10); pp.Parent = page
     local pl = Instance.new("UIListLayout"); pl.Padding = UDim.new(0, 7); pl.Parent = page
     local Tab = { _btn = btn, _bar = bar, _page = page }; table.insert(WinObj._tabs, Tab)
@@ -260,38 +260,38 @@ function TefeciUI:CreateWindow(config)
     onTheme(function(th) page.ScrollBarImageColor3 = th.Accent; bar.BackgroundColor3 = th.Accent2; if WinObj._active == Tab then btn.BackgroundColor3 = th.Accent; btn.TextColor3 = th.AccentText else btn.BackgroundColor3 = th.Surface; btn.TextColor3 = th.Muted end end)
     if #WinObj._tabs == 1 then selectTab(Tab) end
 
-    local function card(h) local c = Instance.new("Frame"); c.Size = UDim2.new(1, 0, 0, h or 42); c.BackgroundColor3 = self._theme.Surface; c.BorderSizePixel = 0; c.Parent = page; corner(c, 10); local st = stroke(c, self._theme.Stroke, 1, 0.3); onTheme(function(th) c.BackgroundColor3 = th.Surface; st.Color = th.Stroke end); return c end
+    local function card(h) local c = Instance.new("Frame"); c.Size = UDim2.new(1, 0, 0, h or 42); c.BackgroundColor3 = TefeciUI._theme.Surface; c.BorderSizePixel = 0; c.Parent = page; corner(c, 10); local st = stroke(c, TefeciUI._theme.Stroke, 1, 0.3); onTheme(function(th) c.BackgroundColor3 = th.Surface; st.Color = th.Stroke end); return c end
 
     function Tab:CreateParagraph(pCfg)
       pCfg = pCfg or {}; local c = card(0); c.AutomaticSize = Enum.AutomaticSize.Y
       local pad = Instance.new("UIPadding"); pad.PaddingLeft = UDim.new(0, 10); pad.PaddingRight = UDim.new(0, 10); pad.PaddingTop = UDim.new(0, 8); pad.PaddingBottom = UDim.new(0, 8); pad.Parent = c
       local ll = Instance.new("UIListLayout"); ll.Padding = UDim.new(0, 3); ll.Parent = c
-      local t1 = Instance.new("TextLabel"); t1.Size = UDim2.new(1, 0, 0, 15); t1.BackgroundTransparency = 1; t1.Font = Enum.Font.GothamBold; t1.TextSize = 11; t1.TextColor3 = self._theme.Text; t1.TextXAlignment = Enum.TextXAlignment.Left; t1.Text = tostring(pCfg.Title or "Bilgi"); t1.Parent = c
-      local t2 = Instance.new("TextLabel"); t2.Size = UDim2.new(1, 0, 0, 0); t2.AutomaticSize = Enum.AutomaticSize.Y; t2.BackgroundTransparency = 1; t2.Font = Enum.Font.Gotham; t2.TextSize = 10; t2.TextColor3 = self._theme.Muted; t2.TextWrapped = true; t2.TextXAlignment = Enum.TextXAlignment.Left; t2.Text = tostring(pCfg.Content or ""); t2.Parent = c
+      local t1 = Instance.new("TextLabel"); t1.Size = UDim2.new(1, 0, 0, 15); t1.BackgroundTransparency = 1; t1.Font = Enum.Font.GothamBold; t1.TextSize = 11; t1.TextColor3 = TefeciUI._theme.Text; t1.TextXAlignment = Enum.TextXAlignment.Left; t1.Text = tostring(pCfg.Title or "Bilgi"); t1.Parent = c
+      local t2 = Instance.new("TextLabel"); t2.Size = UDim2.new(1, 0, 0, 0); t2.AutomaticSize = Enum.AutomaticSize.Y; t2.BackgroundTransparency = 1; t2.Font = Enum.Font.Gotham; t2.TextSize = 10; t2.TextColor3 = TefeciUI._theme.Muted; t2.TextWrapped = true; t2.TextXAlignment = Enum.TextXAlignment.Left; t2.Text = tostring(pCfg.Content or ""); t2.Parent = c
       onTheme(function(th) t1.TextColor3 = th.Text; t2.TextColor3 = th.Muted end)
       return { Set = function(_, nt, nc) if nt then t1.Text = tostring(nt) end; if nc then t2.Text = tostring(nc) end end }
     end
 
     function Tab:CreateButton(bCfg)
-      bCfg = bCfg or {}; local btnEl = Instance.new("TextButton"); btnEl.Size = UDim2.new(1, 0, 0, 38); btnEl.BackgroundColor3 = self._theme.Surface; btnEl.Text = ""; btnEl.AutoButtonColor = false; btnEl.Parent = page; corner(btnEl, 10)
-      local st = stroke(btnEl, self._theme.Stroke, 1, 0.3)
-      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 0); lbl.Size = UDim2.new(1, -60, 1, 0); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = self._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = iconOf(bCfg.Icon) .. "  " .. tostring(bCfg.Name or "Button"); lbl.Parent = btnEl
-      local badge = Instance.new("TextLabel"); badge.AnchorPoint = Vector2.new(1, 0.5); badge.Position = UDim2.new(1, -10, 0.5, 0); badge.Size = UDim2.new(0, 44, 0, 20); badge.BackgroundColor3 = self._theme.Accent; badge.BackgroundTransparency = 0.85; badge.Font = Enum.Font.GothamBold; badge.TextSize = 9; badge.TextColor3 = self._theme.Accent; badge.Text = "RUN >"; badge.Parent = btnEl; corner(badge, 6)
+      bCfg = bCfg or {}; local btnEl = Instance.new("TextButton"); btnEl.Size = UDim2.new(1, 0, 0, 38); btnEl.BackgroundColor3 = TefeciUI._theme.Surface; btnEl.Text = ""; btnEl.AutoButtonColor = false; btnEl.Parent = page; corner(btnEl, 10)
+      local st = stroke(btnEl, TefeciUI._theme.Stroke, 1, 0.3)
+      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 0); lbl.Size = UDim2.new(1, -60, 1, 0); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = TefeciUI._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = iconOf(bCfg.Icon) .. "  " .. tostring(bCfg.Name or "Button"); lbl.Parent = btnEl
+      local badge = Instance.new("TextLabel"); badge.AnchorPoint = Vector2.new(1, 0.5); badge.Position = UDim2.new(1, -10, 0.5, 0); badge.Size = UDim2.new(0, 44, 0, 20); badge.BackgroundColor3 = TefeciUI._theme.Accent; badge.BackgroundTransparency = 0.85; badge.Font = Enum.Font.GothamBold; badge.TextSize = 9; badge.TextColor3 = TefeciUI._theme.Accent; badge.Text = "RUN >"; badge.Parent = btnEl; corner(badge, 6)
       uiConnect(btnEl.MouseButton1Click, function() if type(bCfg.Callback) == "function" then pcall(bCfg.Callback, badge) end end)
       onTheme(function(th) btnEl.BackgroundColor3 = th.Surface; lbl.TextColor3 = th.Text; badge.BackgroundColor3 = th.Accent; badge.TextColor3 = th.Accent; st.Color = th.Stroke end)
     end
 
     function Tab:CreateToggle(tCfg)
       tCfg = tCfg or {}; local state = tCfg.CurrentValue == true; if tCfg.Flag then TefeciUI.Flags[tCfg.Flag] = state end
-      local row = Instance.new("TextButton"); row.Size = UDim2.new(1, 0, 0, 40); row.BackgroundColor3 = self._theme.Surface; row.Text = ""; row.AutoButtonColor = false; row.Parent = page; corner(row, 10)
-      local st = stroke(row, self._theme.Stroke, 1, 0.3)
-      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 0); lbl.Size = UDim2.new(1, -64, 1, 0); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = self._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(tCfg.Name or "Toggle"); lbl.Parent = row
-      local track = Instance.new("Frame"); track.AnchorPoint = Vector2.new(1, 0.5); track.Position = UDim2.new(1, -10, 0.5, 0); track.Size = UDim2.new(0, 40, 0, 22); track.BackgroundColor3 = state and self._theme.Accent or self._theme.OffBg; track.BorderSizePixel = 0; track.Parent = row; corner(track, 11)
-      local knob = Instance.new("Frame"); knob.AnchorPoint = Vector2.new(0, 0.5); knob.Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0); knob.Size = UDim2.new(0, 16, 0, 16); knob.BackgroundColor3 = state and self._theme.AccentText or self._theme.Muted; knob.BorderSizePixel = 0; knob.Parent = track; corner(knob, 8)
+      local row = Instance.new("TextButton"); row.Size = UDim2.new(1, 0, 0, 40); row.BackgroundColor3 = TefeciUI._theme.Surface; row.Text = ""; row.AutoButtonColor = false; row.Parent = page; corner(row, 10)
+      local st = stroke(row, TefeciUI._theme.Stroke, 1, 0.3)
+      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 0); lbl.Size = UDim2.new(1, -64, 1, 0); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = TefeciUI._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(tCfg.Name or "Toggle"); lbl.Parent = row
+      local track = Instance.new("Frame"); track.AnchorPoint = Vector2.new(1, 0.5); track.Position = UDim2.new(1, -10, 0.5, 0); track.Size = UDim2.new(0, 40, 0, 22); track.BackgroundColor3 = state and TefeciUI._theme.Accent or TefeciUI._theme.OffBg; track.BorderSizePixel = 0; track.Parent = row; corner(track, 11)
+      local knob = Instance.new("Frame"); knob.AnchorPoint = Vector2.new(0, 0.5); knob.Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0); knob.Size = UDim2.new(0, 16, 0, 16); knob.BackgroundColor3 = state and TefeciUI._theme.AccentText or TefeciUI._theme.Muted; knob.BorderSizePixel = 0; knob.Parent = track; corner(knob, 8)
       local function apply(v, fire)
         state = v == true; if tCfg.Flag then TefeciUI.Flags[tCfg.Flag] = state end
-        tween(track, { BackgroundColor3 = state and self._theme.Accent or self._theme.OffBg }, 0.16)
-        tween(knob, { Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0), BackgroundColor3 = state and self._theme.AccentText or self._theme.Muted }, 0.16, Enum.EasingStyle.Back)
+        tween(track, { BackgroundColor3 = state and TefeciUI._theme.Accent or TefeciUI._theme.OffBg }, 0.16)
+        tween(knob, { Position = state and UDim2.new(1, -19, 0.5, 0) or UDim2.new(0, 3, 0.5, 0), BackgroundColor3 = state and TefeciUI._theme.AccentText or TefeciUI._theme.Muted }, 0.16, Enum.EasingStyle.Back)
         if fire and type(tCfg.Callback) == "function" then pcall(tCfg.Callback, state) end
       end
       uiConnect(row.MouseButton1Click, function() apply(not state, true) end)
@@ -304,10 +304,10 @@ function TefeciUI:CreateWindow(config)
       local suffix = tostring(sCfg.Suffix or ""); local val = math.clamp(tonumber(sCfg.CurrentValue) or minV, minV, maxV)
       if sCfg.Flag then TefeciUI.Flags[sCfg.Flag] = val end
       local c = card(52)
-      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 6); lbl.Size = UDim2.new(1, -78, 0, 16); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = self._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(sCfg.Name or "Slider"); lbl.Parent = c
-      local vLbl = Instance.new("TextLabel"); vLbl.AnchorPoint = Vector2.new(1, 0); vLbl.Position = UDim2.new(1, -10, 0, 6); vLbl.Size = UDim2.new(0, 66, 0, 16); vLbl.BackgroundTransparency = 1; vLbl.Font = Enum.Font.GothamBold; vLbl.TextSize = 11; vLbl.TextColor3 = self._theme.Accent; vLbl.TextXAlignment = Enum.TextXAlignment.Right; vLbl.Text = tostring(val) .. suffix; vLbl.Parent = c
-      local bar = Instance.new("Frame"); bar.Position = UDim2.new(0, 10, 0, 32); bar.Size = UDim2.new(1, -20, 0, 8); bar.BackgroundColor3 = self._theme.OffBg; bar.BorderSizePixel = 0; bar.Parent = c; corner(bar, 4)
-      local fill = Instance.new("Frame"); fill.Size = UDim2.new((val - minV) / math.max(maxV - minV, 0.0001), 0, 1, 0); fill.BackgroundColor3 = self._theme.Accent; fill.BorderSizePixel = 0; fill.Parent = bar; corner(fill, 4); local fg = grad(fill, self._theme.Accent2, self._theme.Accent, 0)
+      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 6); lbl.Size = UDim2.new(1, -78, 0, 16); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = TefeciUI._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(sCfg.Name or "Slider"); lbl.Parent = c
+      local vLbl = Instance.new("TextLabel"); vLbl.AnchorPoint = Vector2.new(1, 0); vLbl.Position = UDim2.new(1, -10, 0, 6); vLbl.Size = UDim2.new(0, 66, 0, 16); vLbl.BackgroundTransparency = 1; vLbl.Font = Enum.Font.GothamBold; vLbl.TextSize = 11; vLbl.TextColor3 = TefeciUI._theme.Accent; vLbl.TextXAlignment = Enum.TextXAlignment.Right; vLbl.Text = tostring(val) .. suffix; vLbl.Parent = c
+      local bar = Instance.new("Frame"); bar.Position = UDim2.new(0, 10, 0, 32); bar.Size = UDim2.new(1, -20, 0, 8); bar.BackgroundColor3 = TefeciUI._theme.OffBg; bar.BorderSizePixel = 0; bar.Parent = c; corner(bar, 4)
+      local fill = Instance.new("Frame"); fill.Size = UDim2.new((val - minV) / math.max(maxV - minV, 0.0001), 0, 1, 0); fill.BackgroundColor3 = TefeciUI._theme.Accent; fill.BorderSizePixel = 0; fill.Parent = bar; corner(fill, 4); local fg = grad(fill, TefeciUI._theme.Accent2, TefeciUI._theme.Accent, 0)
       local dragging = false
       local function applyVal(nv, fire)
         val = math.clamp(math.floor((nv / inc) + 0.5) * inc, minV, maxV); if sCfg.Flag then TefeciUI.Flags[sCfg.Flag] = val end
@@ -326,10 +326,10 @@ function TefeciUI:CreateWindow(config)
       dCfg = dCfg or {}; local opts = type(dCfg.Options) == "table" and dCfg.Options or {}; local idx = 1
       for i, o in ipairs(opts) do if tostring(o) == tostring(dCfg.CurrentOption) then idx = i; break end end
       local cur = opts[idx] or "None"; if dCfg.Flag then TefeciUI.Flags[dCfg.Flag] = cur end
-      local b = Instance.new("TextButton"); b.Size = UDim2.new(1, 0, 0, 40); b.BackgroundColor3 = self._theme.Surface; b.Text = ""; b.AutoButtonColor = false; b.Parent = page; corner(b, 10)
-      local st = stroke(b, self._theme.Stroke, 1, 0.3)
-      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 0); lbl.Size = UDim2.new(0.48, -10, 1, 0); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = self._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(dCfg.Name or "Dropdown"); lbl.Parent = b
-      local pillV = Instance.new("TextLabel"); pillV.AnchorPoint = Vector2.new(1, 0.5); pillV.Position = UDim2.new(1, -10, 0.5, 0); pillV.Size = UDim2.new(0.48, 0, 0, 24); pillV.BackgroundColor3 = self._theme.OffBg; pillV.Font = Enum.Font.GothamBold; pillV.TextSize = 10; pillV.TextColor3 = self._theme.Text; pillV.Text = tostring(cur) .. "  ▾"; pillV.Parent = b; corner(pillV, 7)
+      local b = Instance.new("TextButton"); b.Size = UDim2.new(1, 0, 0, 40); b.BackgroundColor3 = TefeciUI._theme.Surface; b.Text = ""; b.AutoButtonColor = false; b.Parent = page; corner(b, 10)
+      local st = stroke(b, TefeciUI._theme.Stroke, 1, 0.3)
+      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 0); lbl.Size = UDim2.new(0.48, -10, 1, 0); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 11; lbl.TextColor3 = TefeciUI._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(dCfg.Name or "Dropdown"); lbl.Parent = b
+      local pillV = Instance.new("TextLabel"); pillV.AnchorPoint = Vector2.new(1, 0.5); pillV.Position = UDim2.new(1, -10, 0.5, 0); pillV.Size = UDim2.new(0.48, 0, 0, 24); pillV.BackgroundColor3 = TefeciUI._theme.OffBg; pillV.Font = Enum.Font.GothamBold; pillV.TextSize = 10; pillV.TextColor3 = TefeciUI._theme.Text; pillV.Text = tostring(cur) .. "  ▾"; pillV.Parent = b; corner(pillV, 7)
       uiConnect(b.MouseButton1Click, function() if #opts == 0 then return end; idx = (idx % #opts) + 1; cur = opts[idx]; if dCfg.Flag then TefeciUI.Flags[dCfg.Flag] = cur end; pillV.Text = tostring(cur) .. "  ▾"; if type(dCfg.Callback) == "function" then pcall(dCfg.Callback, cur) end end)
       onTheme(function(th) b.BackgroundColor3 = th.Surface; st.Color = th.Stroke; lbl.TextColor3 = th.Text; pillV.BackgroundColor3 = th.OffBg; pillV.TextColor3 = th.Text end)
       return { Set = function(_, v) cur = v; pillV.Text = tostring(v) .. "  ▾" end }
@@ -338,10 +338,11 @@ function TefeciUI:CreateWindow(config)
     function Tab:CreateProgressBar(pCfg)
       pCfg = pCfg or {}; local maxV = math.max(tonumber(pCfg.Max) or 100, 1); local val = math.clamp(tonumber(pCfg.Value) or 0, 0, maxV)
       local c = card(46)
-      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 6); lbl.Size = UDim2.new(1, -66, 0, 15); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 10; lbl.TextColor3 = self._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(pCfg.Name or "Progress"); lbl.Parent = c
-      local pct = Instance.new("TextLabel"); pct.AnchorPoint = Vector2.new(1, 0); pct.Position = UDim2.new(1, -10, 0, 6); pct.Size = UDim2.new(0, 52, 0, 15); pct.BackgroundTransparency = 1; pct.Font = Enum.Font.GothamBold; pct.TextSize = 10; pct.TextColor3 = self._theme.Accent; pct.TextXAlignment = Enum.TextXAlignment.Right; pct.Text = tostring(math.floor((val / maxV) * 100)) .. "%"; pct.Parent = c
-      local track = Instance.new("Frame"); track.Position = UDim2.new(0, 10, 0, 27); track.Size = UDim2.new(1, -20, 0, 7); track.BackgroundColor3 = self._theme.OffBg; track.BorderSizePixel = 0; track.Parent = c; corner(track, 4)
-      local fill = Instance.new("Frame"); fill.Size = UDim2.new(val / maxV, 0, 1, 0); fill.BackgroundColor3 = self._theme.Accent; fill.BorderSizePixel = 0; fill.Parent = track; corner(fill, 4); grad(fill, self._theme.Accent2, self._theme.Accent, 0)
+      local lbl = Instance.new("TextLabel"); lbl.Position = UDim2.new(0, 10, 0, 6); lbl.Size = UDim2.new(1, -66, 0, 15); lbl.BackgroundTransparency = 1; lbl.Font = Enum.Font.GothamSemibold; lbl.TextSize = 10; lbl.TextColor3 = TefeciUI._theme.Text; lbl.TextXAlignment = Enum.TextXAlignment.Left; lbl.Text = tostring(pCfg.Name or "Progress"); lbl.Parent = c
+      local pct = Instance.new("TextLabel"); pct.AnchorPoint = Vector2.new(1, 0); pct.Position = UDim2.new(1, -10, 0, 6); pct.Size = UDim2.new(0, 52, 0, 15); pct.BackgroundTransparency = 1; pct.Font = Enum.Font.GothamBold; pct.TextSize = 10; pct.TextColor3 = TefeciUI._theme.Accent; pct.TextXAlignment = Enum.TextXAlignment.Right; pct.Text = tostring(math.floor((val / maxV) * 100)) .. "%"; pct.Parent = c
+      local track = Instance.new("Frame"); track.Position = UDim2.new(0, 10, 0, 27); track.Size = UDim2.new(1, -20, 0, 7); track.BackgroundColor3 = TefeciUI._theme.OffBg; track.BorderSizePixel = 0; track.Parent = c; corner(track, 4)
+      local fill = Instance.new("Frame"); fill.Size = UDim2.new(val / maxV, 0, 1, 0); fill.BackgroundColor3 = TefeciUI._theme.Accent; fill.BorderSizePixel = 0; fill.Parent = track; corner(fill, 4); local fg = grad(fill, TefeciUI._theme.Accent2, TefeciUI._theme.Accent, 0)
+      onTheme(function(th) lbl.TextColor3 = th.Text; pct.TextColor3 = th.Accent; track.BackgroundColor3 = th.OffBg; fg.Color = ColorSequence.new({ ColorSequenceKeypoint.new(0, th.Accent2), ColorSequenceKeypoint.new(1, th.Accent) }) end)
       return { Set = function(_, newVal, newMax) if newMax then maxV = math.max(tonumber(newMax) or maxV, 1) end; val = math.clamp(tonumber(newVal) or 0, 0, maxV); tween(fill, { Size = UDim2.new(val / maxV, 0, 1, 0) }, 0.2); pct.Text = tostring(math.floor((val / maxV) * 100)) .. "%" end }
     end
 
@@ -352,7 +353,7 @@ function TefeciUI:CreateWindow(config)
 end
 
 -- ============================================================================
--- COMBAT CORE V2.3 (NO <25% RETREAT • 2ND-ORDER PREDICTION • HOLD SKILLS)
+-- COMBAT CORE V2.3
 -- ============================================================================
 local hasHookMeta = type(env.hookmetamethod) == "function"
 local hasNewCClosure = type(env.newcclosure) == "function"
@@ -364,7 +365,6 @@ env._TFHub_Hooks = env._TFHub_Hooks or { Index = false, Namecall = false, Active
 local SafeZoneKeywords = { "safe zone", "safezone", "güvenli", "guvenli", "saldırılamaz", "saldirilamaz", "zona segura", "zone sûre", "sichere zone", "безопасная зона", "منطقة آمنة", "zona aman" }
 local AwakeningKeywords = { "awakening", "awaken", "uyanış", "uyanis", "uyan", "despertar", "éveil", "erwachen", "пробуждение", "kebangkitan", "覚醒", "각성", "觉醒" }
 
--- Hold destekli kombolar (4. eleman isteğe bağlı basılı tutma süresi)
 local FruitOpeners = {
 	ice = { { "V", 0.42, 0.05 }, { "C", 0.36, 0.05 }, { "Z", 0.34, 0.05 } },
 	dough = { { "V", 0.46, 0.22 }, { "X", 0.36, 0.05 }, { "C", 0.38, 0.16 } },
@@ -568,17 +568,13 @@ local function applyAdvancedLagOptimizer(enabled)
 	State.LagDescConn = addConn(Workspace.DescendantAdded:Connect(function(d) if State.Running and State.LagOptimized then optimizeEffect(d) end end))
 end
 
--- 2. DERECE SILENT AIM TAHMİNİ (HIZ + İVME) & SIFIR ':' __namecall
+-- 2. DERECE SILENT AIM TAHMİNİ & SIFIR ':' __namecall
 local function isTargetStunnedOrFrozen(m) if not m or not m.Parent then return false end; local r, h = getRoot(m), getHum(m); if not r or not h then return false end; return r.Anchored or h.PlatformStand or h.WalkSpeed <= 3 or m:GetAttribute("Frozen") == true or m:GetAttribute("Stun") == true or m:FindFirstChild("Ice") ~= nil or m:FindFirstChild("Frozen") ~= nil end
 local function getPredictedTargetCF(tc)
 	local tr = getRoot(tc); if not tr then return nil end
-	local vel = tr.AssemblyLinearVelocity
-	local prev = State.PrevVel[tc] or vel
-	local accel = (vel - prev) * 0.25
-	State.PrevVel[tc] = vel
+	local vel = tr.AssemblyLinearVelocity; local prev = State.PrevVel[tc] or vel; local accel = (vel - prev) * 0.25; State.PrevVel[tc] = vel
 	local t = Config.SilentAimPrediction + (math.clamp(State.PingMs / 1000, 0.03, 0.22) * 0.45)
-	local flatVel = Vector3.new(vel.X, math.clamp(vel.Y, -22, 22), vel.Z)
-	return CFrame.new(tr.Position + (flatVel * t) + (accel * (0.5 * t * t)))
+	return CFrame.new(tr.Position + (Vector3.new(vel.X, math.clamp(vel.Y, -22, 22), vel.Z) * t) + (accel * (0.5 * t * t)))
 end
 
 local IgnoredRemotes = { CommF_ = true, Trade = true, TradeRemote = true, Teleport = true, BuyItem = true }
@@ -645,7 +641,6 @@ local function setupDynamicCamLock()
 		local cam = Workspace.CurrentCamera; local tr = getRoot(target); local pred = getPredictedTargetCF(target)
 		if cam and tr and pred then
 			local lookDir = (pred.Position - cam.CFrame.Position).Unit
-			-- Yakın mesafede titremeyi önleyen ölü bölge (deadzone)
 			if cam.CFrame.LookVector:Dot(lookDir) > 0.9994 then return end
 			local alpha = math.clamp(Config.CamSmoothness + math.clamp((tr.AssemblyLinearVelocity.Magnitude / 140) + ((pred.Position - cam.CFrame.Position).Magnitude < 25 and 0.12 or 0), 0, 0.35), 0.08, 1.0)
 			local goal = CFrame.lookAt(cam.CFrame.Position, pred.Position); cam.CFrame = (alpha >= 0.96) and goal or cam.CFrame:Lerp(goal, alpha)
@@ -1024,7 +1019,7 @@ TabLogs:CreateButton({ Name = "CLEAR LOGS", Icon = "info", Callback = function()
 
 -- BAŞLANGIÇ
 hookSafeZoneFolder(); hookSafeZoneNotifications(); setupDynamicCamLock(); generateBestComboForLoadout()
-addLog("INFO", "TEFECİ HUB V2.3 başlatıldı. Aggressive Combat (<25% HP dahil) aktif.")
+addLog("INFO", "TEFECİ HUB V2.3 başlatıldı. TefeciUI v2.0.2 aktif.")
 refreshLogUI()
 
 if LP then addConn(LP.Idled:Connect(function() if State.Running and Config.AntiAFK then local lc = LP.Character; local hum = getHum(lc); local lr = getRoot(lc); if hum and lr and hum.Health > 0 and not hum.Sit and not isSwimmingOrWaterSkating(lc, hum, lr) then hum.Jump = true end end end)) end
@@ -1067,7 +1062,6 @@ addConn(RunService.Heartbeat:Connect(function()
 	if hum.WalkSpeed < 12 and (lc:GetAttribute("Stun") == true or lc:GetAttribute("Frozen") == true) then hum.WalkSpeed = 16 end
 end))
 
--- ANA SAVAŞ DÖNGÜSÜ (%25 ALTI CAN DAHİL KESİNTİSİZ SAVAŞ)
 spawnLoop(function()
 	while State.Running do
 		updatePlayerZoneAndPvPState()
