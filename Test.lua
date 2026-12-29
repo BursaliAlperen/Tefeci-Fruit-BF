@@ -118,18 +118,20 @@ local TargetConfig = {
 		DefaultProfile = "AutoSave",
 	},
 	Defaults = {
-		DetectionRange = 26,
-		MeleeRange = 9.5,
+		DetectionRange = 28,
+		MeleeRange = 11.5,
 		BlockHoldDuration = 0.45,
 		ParryLeadMs = 170,
-		ParryCooldown = 0.22,
-		DashCooldown = 1.1,
-		SkillInterval = 2.5,
+		ParryCooldown = 0.14,
+		DashCooldown = 0.85,
+		SkillInterval = 2.2,
 		FishSellLimit = 5,
 		EnergyResetPercent = 15,
 		SkillMode = "Cycle All",
 		ParryMode = "Instant",
 		TargetPriority = "Closest",
+		TargetMode = "NPC",
+		FacingDotThreshold = 0.45,
 		Theme = "Dark",
 		MobileSafeMode = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled),
 		Keys = { Parry = "F", Heavy = "R", Dash = "Q" },
@@ -137,6 +139,7 @@ local TargetConfig = {
 	SkillModes = { "Cycle All", "Single Selected" },
 	ParryModes = { "Instant", "Timed" },
 	TargetPriorities = { "Closest", "LowestHP" },
+	TargetModes = { "NPC", "Player", "Both" },
 	Themes = { "Dark", "Rose", "Emerald", "Amber", "Violet", "Light" },
 	Paths = {
 		EventsFolder = "Events", CombatCategory = "Combat", AbilityRemote = "Ability", CombatRemote = "CombatRemote",
@@ -204,6 +207,10 @@ local function buildDefaultConfig()
 		DashCooldown = TargetConfig.Defaults.DashCooldown,
 		AutoSkill = false,
 		TargetPriority = TargetConfig.Defaults.TargetPriority,
+		TargetMode = TargetConfig.Defaults.TargetMode,
+		FacingFilter = true,
+		AnimAutoLearn = true,
+		AntiAFK = true,
 
 		DetectionRange = TargetConfig.Defaults.DetectionRange,
 		MeleeRange = TargetConfig.Defaults.MeleeRange,
@@ -219,6 +226,7 @@ local function buildDefaultConfig()
 
 		AutoFishFarm = false,
 		AutoHoverFish = true,
+		AutoUpgradeRod = true,
 		FishSellLimit = TargetConfig.Defaults.FishSellLimit,
 		EnergyResetPercent = TargetConfig.Defaults.EnergyResetPercent,
 
@@ -259,6 +267,7 @@ local State = {
 	LastLight = 0,
 	LastDash = 0,
 	LastSkill = 0,
+	CounterUntil = 0,
 	SkillIdx = 1,
 	LastRoleTry = 0,
 	PingMs = 0,
@@ -272,6 +281,7 @@ local State = {
 	TouchBtns = { Block = nil, Heavy = nil, Dash = nil },
 	ActiveCombatIds = {},
 	SkillCooldowns = {},
+	LearnedAnims = {},
 	ThreatUntil = setmetatable({}, { __mode = "k" }),
 	ParriedUntil = setmetatable({}, { __mode = "k" }),
 	TrackCooldowns = setmetatable({}, { __mode = "k" }),
@@ -294,6 +304,7 @@ local State = {
 	QuickBarGui = nil,
 	QuickBarFrame = nil,
 	QuickBarHeader = nil,
+	QuickBarButtons = {},
 	QuickBarSignature = "",
 	RefreshQuickBar = nil,
 	FishCount = 0, BagValue = 0, CurrentRyo = 0, EnergyPct = 100, RoleLabel = "-", FishStatus = "Idle",
@@ -431,10 +442,10 @@ local function getPingLead()
 			local dp = Stats.Network.ServerStatsItem["Data Ping"]
 			if dp then ms = dp:GetValue() end
 		end)
-		ms = math.clamp(type(ms) == "number" and ms or 0, 0, 400)
+		ms = math.clamp(type(ms) == "number" and ms or 0, 0, 600)
 		State.PingMs = math.floor(ms + 0.5)
-		cachedPingLead = (ms / 1000) * 0.75
-		nextPingSampleAt = now + 2.5
+		cachedPingLead = (ms / 1000) * 1.05
+		nextPingSampleAt = now + 1.5
 	end
 	return cachedPingLead
 end
@@ -608,7 +619,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- COMBAT & ANIMATION-TIMED BLOCK / PARRY & DASH MOTORU
+-- COMBAT & PVP + DOT FILTER + ANIMATION-TIMED BLOCK / PARRY / AUTO-LEARNER
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -690,7 +701,7 @@ end
 local function doBlock(dur, targetChar)
 	if not State.Running then return false end
 	if not State.TouchBtns.Block then refreshTouchButtons() end
-	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.16, 0.95)
+	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.18, 0.95)
 	local now = os.clock()
 	if State.Blocking then
 		if targetChar then State.BlockTarget = targetChar end
@@ -736,14 +747,15 @@ local function doParry(targetChar, holdOverride)
 
 	if State.Blocking then
 		releaseBlock()
-		task.wait(0.02)
+		task.wait(0.015)
 		if not State.Running then return false end
 	end
 
-	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.28, 0.18, 0.55)
+	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.30, 0.18, 0.55)
 	if doBlock(hold, targetChar) then
 		State.LastParry = os.clock()
-		if targetChar then State.ParriedUntil[targetChar] = State.LastParry + 0.28 end
+		State.CounterUntil = State.LastParry + 0.55
+		if targetChar then State.ParriedUntil[targetChar] = State.LastParry + 0.22 end
 		State.Status = "PARRY!"
 		return true
 	end
@@ -752,7 +764,7 @@ end
 
 local function doSmartDash()
 	local now = os.clock()
-	local cd = math.clamp(tonumber(Config.DashCooldown) or 1.1, 0.4, 3.0)
+	local cd = math.clamp(tonumber(Config.DashCooldown) or 0.85, 0.35, 3.0)
 	if not State.Running or (now - State.LastDash) < cd then return false end
 	releaseBlock()
 	if not State.TouchBtns.Dash then refreshTouchButtons() end
@@ -772,7 +784,7 @@ end
 
 local function doHeavy()
 	local now = os.clock()
-	if not State.Running or State.Blocking or (now - State.LastHeavy) < 0.75 then return false end
+	if not State.Running or State.Blocking or (now - State.LastHeavy) < 0.55 then return false end
 	if not State.TouchBtns.Heavy then refreshTouchButtons() end
 	local sent = false
 	if CombatRemote and pcall(function() CombatRemote:FireServer("Heavy") end) then sent = true end
@@ -784,19 +796,19 @@ local function doHeavy()
 		local hk = KeyMap[string.upper(Config.Keys.Heavy or "R")]
 		if hk and pressKeyCode(hk, 0.05) then sent = true end
 	end
-	if sent then State.LastHeavy = now; State.Status = "HEAVY" end
+	if sent then State.LastHeavy = now; State.Status = "CRIT/HEAVY" end
 	return sent
 end
 
 local function doLight()
 	local now = os.clock()
-	if not State.Running or State.Blocking or (now - State.LastLight) < 0.32 then return false end
+	if not State.Running or State.Blocking or (now - State.LastLight) < 0.22 then return false end
 	local sent = false
 	if CombatRemote and pcall(function() CombatRemote:FireServer("Light") end) then sent = true end
 	if not isMobileMode() then
 		pcall(function()
 			VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
-			task.delay(0.04, function()
+			task.delay(0.035, function()
 				if State.Running then pcall(function() VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1) end) end
 			end)
 		end)
@@ -816,6 +828,33 @@ local function isAlive(c)
 	local refs = c and State.NPCRefs[c]
 	local h = (refs and refs.Hum and refs.Hum.Parent == c and refs.Hum) or (c and c:FindFirstChildOfClass("Humanoid"))
 	return h ~= nil and h.Health > 0
+end
+
+local function isTargetAllowed(char)
+	if not char or char == LP.Character then return false end
+	local isPlr = Players:GetPlayerFromCharacter(char) ~= nil
+	local mode = Config.TargetMode
+	if mode == "Player" then return isPlr end
+	if mode == "Both" then return true end
+	return not isPlr
+end
+
+local function isWithinRangeFast(ownPos, enemyPos, range)
+	if math.abs(enemyPos.X - ownPos.X) > range then return false, 0 end
+	if math.abs(enemyPos.Z - ownPos.Z) > range then return false, 0 end
+	if math.abs(enemyPos.Y - ownPos.Y) > (range + 6) then return false, 0 end
+	local d = (enemyPos - ownPos).Magnitude
+	return d <= range, d
+end
+
+local function isEnemyFacingMe(ownRoot, enemyRoot)
+	if not Config.FacingFilter or not ownRoot or not enemyRoot then return true end
+	local toMe = ownRoot.Position - enemyRoot.Position
+	local flatToMe = Vector3.new(toMe.X, 0, toMe.Z)
+	local flatLook = Vector3.new(enemyRoot.CFrame.LookVector.X, 0, enemyRoot.CFrame.LookVector.Z)
+	if flatToMe.Magnitude < 0.01 or flatLook.Magnitude < 0.01 then return true end
+	local dot = flatLook.Unit:Dot(flatToMe.Unit)
+	return dot >= TargetConfig.Defaults.FacingDotThreshold
 end
 
 local function getHeldWeapon(autoEquip)
@@ -844,7 +883,8 @@ end
 local function isEnemyAttackingState(char)
 	if not char then return false end
 	local threat = State.ThreatUntil[char]
-	return type(threat) == "number" and os.clock() < threat
+	if type(threat) == "number" and os.clock() < threat then return true end
+	return char:GetAttribute(TargetConfig.Attributes.Attacking) == true or char:GetAttribute(TargetConfig.Attributes.IsAttacking) == true
 end
 
 local function getOwnPostureRatio()
@@ -856,28 +896,33 @@ end
 
 local function engageGuardForEnemy(eChar, hitSec)
 	if not State.Running or not eChar or not eChar.Parent or not isAlive(eChar) then return false end
+	if not isTargetAllowed(eChar) then return false end
 	local ownRoot, enemyRoot = getRoot(LP.Character), getRoot(eChar)
 	if not ownRoot or not enemyRoot then return false end
-	local dist = (enemyRoot.Position - ownRoot.Position).Magnitude
-	if dist > Config.DetectionRange then return false end
+	local inRange = isWithinRangeFast(ownRoot.Position, enemyRoot.Position, Config.DetectionRange)
+	if not inRange then return false end
+	if not isEnemyFacingMe(ownRoot, enemyRoot) then return false end
 
-	State.ThreatUntil[eChar] = os.clock() + 0.45
+	State.ThreatUntil[eChar] = os.clock() + 0.55
 	local posture = getOwnPostureRatio()
+	local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
 
+	if guardBroken or posture >= 0.78 then
+		if Config.AutoSmartDash or Config.DashOnAttack then return doSmartDash() end
+	end
 	if Config.DashOnAttack and not Config.AutoParry and not Config.AutoBlock then
 		return doSmartDash()
 	end
-	if Config.AutoSmartDash and (posture >= 0.80 or (LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true)) then
-		return doSmartDash()
-	end
 
-	-- Vuruş anına tam oturan kısa blok penceresi (gereksiz uzun blok yok)
-	local hold = math.clamp((tonumber(hitSec) or 0.24) * 0.75 + 0.08, 0.18, 0.52)
-	if Config.AutoParry and posture < 0.82 then
-		return doParry(eChar, math.min(hold, 0.34))
-	elseif Config.AutoBlock then
+	local hold = math.clamp((tonumber(hitSec) or 0.24) * 0.85 + 0.14, 0.24, 0.65)
+	if Config.AutoParry then
+		local okP = doParry(eChar, math.min(hold, 0.42))
+		if okP then return true end
+	end
+	if Config.AutoBlock then
 		return doBlock(hold, eChar)
-	elseif Config.DashOnAttack then
+	end
+	if Config.AutoSmartDash or Config.DashOnAttack then
 		return doSmartDash()
 	end
 	return false
@@ -887,17 +932,19 @@ local function computeImpactDelay(trk, hitSec, isParry)
 	local speed = math.max(math.abs(trk.Speed or 1), 0.25)
 	local timePos = math.max(tonumber(trk.TimePosition) or 0, 0)
 	local leadMs = tonumber(Config.ParryLeadMs) or 170
+	local pingLead = getPingLead()
+	local lagBoost = State.PingMs >= 160 and 0.08 or 0.03
 	local leadSec = isParry
-		and (Config.ParryMode == "Timed" and math.clamp(leadMs / 1000, 0.08, 0.35) or 0.06)
-		or 0.04
+		and (Config.ParryMode == "Timed" and math.clamp(leadMs / 1000, 0.08, 0.35) or 0.08)
+		or 0.07
 	local impactAt = math.max(hitSec - leadSec, 0)
-	local remaining = (impactAt - timePos) / speed - getPingLead()
+	local remaining = (impactAt - timePos) / speed - pingLead - lagBoost
 	return math.max(remaining, 0)
 end
 
 local function scheduleEnemy(eChar, trk)
 	if not State.Running or not trk or not trk.Animation or not eChar or not eChar.Parent then return end
-	if Players:GetPlayerFromCharacter(eChar) then return end
+	if not isTargetAllowed(eChar) then return end
 
 	local id = extId(trk.Animation.AnimationId)
 	local cd = TargetConfig.CombatData
@@ -914,27 +961,48 @@ local function scheduleEnemy(eChar, trk)
 	end
 
 	local lr, er = getRoot(LP.Character), getRoot(eChar)
-	if not lr or not er or (er.Position - lr.Position).Magnitude > Config.DetectionRange then return end
+	if not lr or not er then return end
+	if not isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange) then return end
+	if not isEnemyFacingMe(lr, er) then return end
 
 	local now = os.clock()
 	local lastTrkTime = State.TrackCooldowns[trk]
-	if lastTrkTime and (now - lastTrkTime) < 0.22 then return end
+	if lastTrkTime and (now - lastTrkTime) < 0.14 then return end
 	State.TrackCooldowns[trk] = now
 
-	local hitSec = cd.HitTimes[id] or 0.24
-	State.ThreatUntil[eChar] = now + math.clamp(hitSec + 0.25, 0.35, 0.85)
+	local hitSec = cd.HitTimes[id]
+	if not hitSec and Config.AnimAutoLearn and id ~= "" and not State.LearnedAnims[id] then
+		State.LearnedAnims[id] = true
+		local len = tonumber(trk.Length) or 0.6
+		local estHit = math.clamp(len * 0.45, 0.16, 0.65)
+		pushLog(string.format("AnimLearn: %s (len=%.2fs, est=%.2fs)", id, len, estHit))
+		warn(string.format("[TEFECI AnimLearn] ID=%s Name=%s Length=%.2f EstHit=%.2f", id, tostring(trk.Animation.Name), len, estHit))
+	end
+	hitSec = hitSec or 0.24
+
+	State.ThreatUntil[eChar] = now + math.clamp(hitSec + 0.35, 0.45, 1.0)
 
 	if not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack then return end
 
-	-- Aynı animasyon vuruşu için birden fazla gecikmeli blok zamanlama
 	local schedUntil = State.ScheduledHits[trk]
 	if schedUntil and now < schedUntil then return end
-	State.ScheduledHits[trk] = now + math.max(hitSec, 0.25)
+	State.ScheduledHits[trk] = now + math.max(hitSec * 0.75, 0.18)
+
+	if not trk:GetAttribute("_TefeciStopHooked") then
+		trk:SetAttribute("_TefeciStopHooked", true)
+		addConn(trk.Stopped:Connect(function()
+			State.ScheduledHits[trk] = nil
+			State.TrackCooldowns[trk] = nil
+			if State.ThreatUntil[eChar] and os.clock() >= (State.ThreatUntil[eChar] - 0.12) then
+				State.ThreatUntil[eChar] = nil
+			end
+		end))
+	end
 
 	local isParry = Config.AutoParry == true
 	local delaySec = computeImpactDelay(trk, hitSec, isParry)
 
-	if delaySec <= 0.025 then
+	if delaySec <= 0.04 then
 		engageGuardForEnemy(eChar, hitSec)
 	else
 		task.delay(delaySec, function()
@@ -946,7 +1014,7 @@ local function scheduleEnemy(eChar, trk)
 end
 
 local function attachEnemy(c)
-	if not State.Running or not c or c == LP.Character or Players:GetPlayerFromCharacter(c) then return end
+	if not State.Running or not c or c == LP.Character then return end
 	local h = c:FindFirstChildOfClass("Humanoid")
 	if h and not State.HookHums[h] then
 		State.HookHums[h] = true
@@ -962,24 +1030,19 @@ local function attachEnemy(c)
 		local function onAttackAttr()
 			if not State.Running or (not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack) then return end
 			if c:GetAttribute(TargetConfig.Attributes.Attacking) == true or c:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
-				-- Yalnızca aktif saldırı animasyonu oynatan düşmanda kısa tehdit penceresi aç
+				State.ThreatUntil[c] = os.clock() + 0.65
 				local hum = c:FindFirstChildOfClass("Humanoid")
-				local hasAttackAnim = false
 				if hum then
 					for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
 						if trk.Animation then
 							local aid = extId(trk.Animation.AnimationId)
 							if not TargetConfig.CombatData.IgnoreAnimIds[aid] and not TargetConfig.CombatData.BlkIds[aid] then
-								hasAttackAnim = true
 								scheduleEnemy(c, trk)
-								break
 							end
 						end
 					end
 				end
-				if hasAttackAnim then
-					State.ThreatUntil[c] = os.clock() + 0.45
-				end
+				engageGuardForEnemy(c, 0.24)
 			end
 		end
 		addConn(c:GetAttributeChangedSignal(TargetConfig.Attributes.Attacking):Connect(onAttackAttr))
@@ -988,7 +1051,7 @@ local function attachEnemy(c)
 end
 
 local function registerPossibleNPC(m)
-	if not State.Running or not m or not m:IsA("Model") or m == LP.Character or Players:GetPlayerFromCharacter(m) then return end
+	if not State.Running or not m or not m:IsA("Model") or m == LP.Character then return end
 	local hum = m:FindFirstChildOfClass("Humanoid")
 	local root = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Torso") or m.PrimaryPart
 	if not hum or hum.Health <= 0 or not root then return end
@@ -1028,7 +1091,7 @@ local function refreshNPCs()
 	local aliveList = {}
 	for i = 1, #State.NPCs do
 		local m = State.NPCs[i]
-		if m and m.Parent and isAlive(m) and not Players:GetPlayerFromCharacter(m) then
+		if m and m.Parent and isAlive(m) then
 			table.insert(aliveList, m)
 		elseif m then
 			State.NPCSet[m] = nil
@@ -1053,10 +1116,17 @@ local function refreshNPCs()
 			if sf then watchEntityContainer(sf) end
 		end
 	end
+
+	-- Gerçek oyuncuları da hedef havuzuna ekle (TargetMode = Player / Both için)
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP and plr.Character then
+			registerPossibleNPC(plr.Character)
+		end
+	end
 end
 
 -- ============================================================================
--- MEVCUT IRKIN SKİLLERİ + SAĞDAKİ QUICK BAR
+-- MEVCUT IRKIN SKİLLERİ + SAĞ YUKARIDA KÜÇÜLTÜLMÜŞ QUICK BAR (CANLI CD)
 -- ============================================================================
 local function detectPlayerRace()
 	local race = nil
@@ -1171,34 +1241,34 @@ local function buildQuickSkillBar(parentGui)
 
 	local qb = Instance.new("Frame")
 	qb.Name = "SlimQuickSkillBar"
-	qb.Size = UDim2.new(0, 146, 0, 148)
-	qb.AnchorPoint = Vector2.new(1, 0.5)
-	qb.Position = UDim2.new(1, -10, 0.5, 0)
+	qb.Size = UDim2.new(0, 118, 0, 108)
+	qb.AnchorPoint = Vector2.new(1, 0)
+	qb.Position = UDim2.new(1, -10, 0.22, 0)
 	qb.BackgroundColor3 = Color3.fromRGB(18, 22, 32)
-	qb.BackgroundTransparency = 0.08
+	qb.BackgroundTransparency = 0.10
 	qb.BorderSizePixel = 0
 	qb.Visible = Config.QuickSkillBar
 	qb.Parent = sg
 	State.QuickBarFrame = qb
-	Instance.new("UICorner", qb).CornerRadius = UDim.new(0, 8)
+	Instance.new("UICorner", qb).CornerRadius = UDim.new(0, 7)
 	local st = Instance.new("UIStroke", qb)
 	st.Color = Color3.fromRGB(80, 170, 255)
-	st.Thickness = 1.5
+	st.Thickness = 1.2
 
 	local hdr = Instance.new("TextLabel")
-	hdr.Size = UDim2.new(1, -10, 0, 18)
-	hdr.Position = UDim2.new(0, 5, 0, 4)
+	hdr.Size = UDim2.new(1, -8, 0, 15)
+	hdr.Position = UDim2.new(0, 4, 0, 2)
 	hdr.BackgroundTransparency = 1
 	hdr.Font = Enum.Font.GothamBold
-	hdr.TextSize = 10
+	hdr.TextSize = 8
 	hdr.TextColor3 = Color3.fromRGB(150, 210, 255)
 	hdr.Text = "RACE SKILLS"
 	hdr.Parent = qb
 	State.QuickBarHeader = hdr
 
 	local gridHold = Instance.new("ScrollingFrame")
-	gridHold.Size = UDim2.new(1, -10, 1, -28)
-	gridHold.Position = UDim2.new(0, 5, 0, 24)
+	gridHold.Size = UDim2.new(1, -8, 1, -21)
+	gridHold.Position = UDim2.new(0, 4, 0, 18)
 	gridHold.BackgroundTransparency = 1
 	gridHold.BorderSizePixel = 0
 	gridHold.ScrollBarThickness = 2
@@ -1206,14 +1276,15 @@ local function buildQuickSkillBar(parentGui)
 	gridHold.Parent = qb
 
 	local gl = Instance.new("UIGridLayout")
-	gl.CellSize = UDim2.new(0, 64, 0, 26)
-	gl.CellPadding = UDim2.new(0, 4, 0, 4)
+	gl.CellSize = UDim2.new(0, 52, 0, 21)
+	gl.CellPadding = UDim2.new(0, 3, 0, 3)
 	gl.Parent = gridHold
 
 	local function render()
 		if State.QuickBarHeader then
 			State.QuickBarHeader.Text = string.upper(State.CurrentRace) .. " (" .. #State.ActiveCombatIds .. ")"
 		end
+		table.clear(State.QuickBarButtons)
 		for _, child in ipairs(gridHold:GetChildren()) do
 			if child:IsA("TextButton") then child:Destroy() end
 		end
@@ -1221,15 +1292,20 @@ local function buildQuickSkillBar(parentGui)
 			local b = Instance.new("TextButton")
 			b.Text = sk.Label or sk.Id
 			b.Font = Enum.Font.GothamBold
-			b.TextSize = 9
+			b.TextSize = 8
 			b.TextTruncate = Enum.TextTruncate.AtEnd
 			b.TextColor3 = Color3.new(1, 1, 1)
 			b.BackgroundColor3 = Color3.fromRGB(36, 44, 64)
 			b.BorderSizePixel = 0
 			b.Parent = gridHold
-			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 5)
+			Instance.new("UICorner", b).CornerRadius = UDim.new(0, 4)
+			State.QuickBarButtons[sk.Id] = { Button = b, Label = sk.Label or sk.Id }
 			addConn(b.MouseButton1Click:Connect(function()
-				if State.Running then triggerSkill(sk) end
+				if State.Running then
+					if triggerSkill(sk) then
+						State.SkillCooldowns[sk.Id] = os.clock() + (sk.Cd or 4)
+					end
+				end
 			end))
 		end
 	end
@@ -1253,6 +1329,27 @@ local function buildQuickSkillBar(parentGui)
 			qbDragging = false
 		end
 	end))
+end
+
+local function updateQuickBarCooldowns()
+	if not State.QuickBarFrame or not Config.QuickSkillBar then return end
+	local now = os.clock()
+	for id, entry in pairs(State.QuickBarButtons) do
+		local b = entry.Button
+		if b and b.Parent then
+			local cdUntil = State.SkillCooldowns[id] or 0
+			local rem = cdUntil - now
+			if rem > 0.05 then
+				b.Text = string.format("%.1fs", rem)
+				b.BackgroundColor3 = Color3.fromRGB(24, 27, 36)
+				b.TextColor3 = Color3.fromRGB(165, 175, 195)
+			else
+				b.Text = entry.Label
+				b.BackgroundColor3 = Color3.fromRGB(36, 44, 64)
+				b.TextColor3 = Color3.new(1, 1, 1)
+			end
+		end
+	end
 end
 
 -- ============================================================================
@@ -1366,7 +1463,7 @@ local function updateBanditESP()
 end
 
 -- ============================================================================
--- FISHING SİSTEMİ
+-- FISHING SİSTEMİ + AUTO UPGRADE ROD
 -- ============================================================================
 if FishRemote and FishRemote:IsA("RemoteEvent") then
 	addConn(FishRemote.OnClientEvent:Connect(function(act, payload)
@@ -1485,6 +1582,33 @@ local function getRod()
 	return best, br
 end
 
+local function tryUpgradeRod(char, curRank)
+	if not Config.AutoUpgradeRod or not ShopRemote or State.Casting or State.Selling then return false end
+	if os.clock() - State.LastRodBuy < 3 then return false end
+	local wantName, wantRank = nil, curRank
+	if curRank < 3 and State.CurrentRyo >= 5 then
+		wantName, wantRank = "Best Fishing Rod", 3
+	elseif curRank < 2 and State.CurrentRyo >= 3 then
+		wantName, wantRank = "Better Fishing Rod", 2
+	elseif curRank < 1 then
+		wantName, wantRank = "Bad Fishing Rod", 1
+	end
+	if not wantName or wantRank <= curRank then return false end
+	State.LastRodBuy = os.clock()
+	if callShop("Buy", { [wantName] = 1 }) then
+		task.delay(0.35, function()
+			if not State.Running then return end
+			local bp = LP:FindFirstChildOfClass("Backpack")
+			local hum = char and char:FindFirstChildOfClass("Humanoid")
+			local newRod = (char and char:FindFirstChild(wantName)) or (bp and bp:FindFirstChild(wantName))
+			if newRod and hum then pcall(function() hum:EquipTool(newRod) end) end
+		end)
+		pushLog("Rod Upgrade: " .. wantName)
+		return true
+	end
+	return false
+end
+
 local function getEnergyPct()
 	local st = LP.Character and LP.Character:FindFirstChild(TargetConfig.Paths.StatsFolder)
 	if not st then return nil end
@@ -1546,7 +1670,7 @@ local function runFishingLoop()
 			else
 				local energy = getEnergyPct()
 				local _, total = countFish()
-				local rod = getRod()
+				local rod, rodRank = getRod()
 				ensureFisher(false)
 				if energy and energy <= Config.EnergyResetPercent and not State.Resetting then
 					State.Resetting = true; sellAllFishNow()
@@ -1555,41 +1679,45 @@ local function runFishingLoop()
 					task.wait(4); State.Resetting = false
 				elseif total >= Config.FishSellLimit and total > 0 and not State.Casting then
 					sellAllFishNow()
-				elseif not rod then
-					if os.clock() - State.LastRodBuy >= 2 then
-						State.LastRodBuy = os.clock()
-						local want = State.CurrentRyo >= 5 and "Best Fishing Rod" or (State.CurrentRyo >= 3 and "Better Fishing Rod" or "Bad Fishing Rod")
-						callShop("Buy", { [want] = 1 })
-					end
 				else
-					if rod.Parent ~= char then
-						local hum = char:FindFirstChildOfClass("Humanoid")
-						if hum then pcall(function() hum:EquipTool(rod) end) end
-					end
-					local prompt = findFishPrompt()
-					if prompt and prompt.Parent then
-						if Config.AutoHoverFish then
-							local root = getRoot(char)
-							if root then
-								local target = prompt.Parent.Position + Vector3.new(0, 2.35, 0)
-								if not State.FishHoldBody or State.FishHoldBody.Parent ~= root then
-									clearFishHold()
-									local bp = Instance.new("BodyPosition")
-									bp.MaxForce = Vector3.new(1e6, 1e6, 1e6); bp.P = 20000; bp.D = 1500; bp.Position = target; bp.Parent = root
-									State.FishHoldBody = bp
-								else
-									State.FishHoldBody.Position = target
+					tryUpgradeRod(char, rodRank or 0)
+					rod = getRod()
+					if not rod then
+						if os.clock() - State.LastRodBuy >= 2 then
+							State.LastRodBuy = os.clock()
+							local want = State.CurrentRyo >= 5 and "Best Fishing Rod" or (State.CurrentRyo >= 3 and "Better Fishing Rod" or "Bad Fishing Rod")
+							callShop("Buy", { [want] = 1 })
+						end
+					else
+						if rod.Parent ~= char then
+							local hum = char:FindFirstChildOfClass("Humanoid")
+							if hum then pcall(function() hum:EquipTool(rod) end) end
+						end
+						local prompt = findFishPrompt()
+						if prompt and prompt.Parent then
+							if Config.AutoHoverFish then
+								local root = getRoot(char)
+								if root then
+									local target = prompt.Parent.Position + Vector3.new(0, 2.35, 0)
+									if not State.FishHoldBody or State.FishHoldBody.Parent ~= root then
+										clearFishHold()
+										local bp = Instance.new("BodyPosition")
+										bp.MaxForce = Vector3.new(1e6, 1e6, 1e6); bp.P = 20000; bp.D = 1500; bp.Position = target; bp.Parent = root
+										State.FishHoldBody = bp
+									else
+										State.FishHoldBody.Position = target
+									end
 								end
 							end
-						end
-						if not State.Casting and os.clock() - State.LastCast >= 1.5 then
-							State.Casting = true; State.LastCast = os.clock(); State.FishStatus = "Fishing..."
-							if type(fireproximityprompt) == "function" then
-								pcall(function() fireproximityprompt(prompt, 0.1) end)
-							else
-								pcall(function() prompt:InputHoldBegin(); task.wait(0.1); prompt:InputHoldEnd() end)
+							if not State.Casting and os.clock() - State.LastCast >= 1.5 then
+								State.Casting = true; State.LastCast = os.clock(); State.FishStatus = "Fishing..."
+								if type(fireproximityprompt) == "function" then
+									pcall(function() fireproximityprompt(prompt, 0.1) end)
+								else
+									pcall(function() prompt:InputHoldBegin(); task.wait(0.1); prompt:InputHoldEnd() end)
+								end
+								task.delay(14, function() if State.Running and State.Casting then State.Casting = false end end)
 							end
-							task.delay(14, function() if State.Running and State.Casting then State.Casting = false end end)
 						end
 					end
 				end
@@ -1599,7 +1727,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (20Hz Hafif Döngü + Animasyon Zamanlı Blok/Parry)
+-- SWEEP & COMBAT STEP (AABB Eleme + High-Ping Track Fallback + Counter Crit)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -1610,7 +1738,7 @@ local function runFiveMinuteSweep(reason)
 	countFish()
 	getEnergyPct()
 	if Config.BanditESP then pcall(updateBanditESP) end
-	pushLog(string.format("Sweep (%s) #%d -> NPCs: %d | Race Skills: %d", tostring(reason or "Auto"), State.SweepCount, #State.NPCs, #State.ActiveCombatIds))
+	pushLog(string.format("Sweep (%s) #%d -> Targets: %d | Race Skills: %d", tostring(reason or "Auto"), State.SweepCount, #State.NPCs, #State.ActiveCombatIds))
 end
 
 local function stepCombat()
@@ -1637,22 +1765,45 @@ local function stepCombat()
 	getPingLead()
 
 	local now = os.clock()
+	local ownPos = lr.Position
 	local detRange = Config.DetectionRange
 	local meleeRange = Config.MeleeRange
 	local bestC, bestD = nil, detRange
 	local bestHp = math.huge
 	local isLowestHp = Config.TargetPriority == "LowestHP"
+	local anyThreatActive = false
+	local highPingFallback = State.PingMs > 180 and (Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack)
 
 	for i = 1, #State.NPCs do
 		local c = State.NPCs[i]
-		if c and c.Parent and c ~= lc and isAlive(c) then
+		if c and c.Parent and c ~= lc and isTargetAllowed(c) and isAlive(c) then
 			local er = getRoot(c)
 			if er then
-				local d = (er.Position - lr.Position).Magnitude
-				if d <= detRange then
+				local inRange, d = isWithinRangeFast(ownPos, er.Position, detRange)
+				if inRange then
+					local refs = State.NPCRefs[c]
+					local hum = refs and refs.Hum
+					if highPingFallback and hum then
+						for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
+							if trk.Animation then
+								local aid = extId(trk.Animation.AnimationId)
+								if not TargetConfig.CombatData.IgnoreAnimIds[aid] and not TargetConfig.CombatData.BlkIds[aid] then
+									local nm = (trk.Animation.Name or "") .. " " .. (trk.Name or "")
+									if not hasAny(nm, TargetConfig.CombatData.NonCombatAnimWords) then
+										scheduleEnemy(c, trk)
+									end
+								end
+							end
+						end
+					end
+
+					if isEnemyAttackingState(c) and d <= (meleeRange + 6) and isEnemyFacingMe(lr, er) then
+						anyThreatActive = true
+						engageGuardForEnemy(c, 0.24)
+					end
+
 					if isLowestHp then
-						local r1 = State.NPCRefs[c]
-						local hp = (r1 and r1.Hum) and r1.Hum.Health or math.huge
+						local hp = hum and hum.Health or math.huge
 						if hp < bestHp then
 							bestHp = hp
 							bestC = c
@@ -1670,9 +1821,9 @@ local function stepCombat()
 	if State.Blocking and State.BlockTarget then
 		local bt = State.BlockTarget
 		local bRoot = getRoot(bt)
-		local bDist = bRoot and (bRoot.Position - lr.Position).Magnitude or math.huge
+		local bInRange = bRoot and isWithinRangeFast(ownPos, bRoot.Position, detRange) or false
 		if not bt.Parent or not isAlive(bt) or (not isEnemyAttackingState(bt) and now >= State.BlkUntil)
-			or bDist > detRange or not (Config.AutoBlock or Config.AutoParry) then
+			or not bInRange or not (Config.AutoBlock or Config.AutoParry) then
 			releaseBlock(bt)
 		end
 	end
@@ -1681,13 +1832,16 @@ local function stepCombat()
 		State.TargetName = bestC.Name
 		State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
 		local weapon = getHeldWeapon(Config.AutoEquipWeapon)
-		if weapon ~= nil and not isEnemyAttackingState(bestC) and bestD <= meleeRange then
-			if Config.AutoHeavy then doHeavy() end
-			if Config.AutoLight then doLight() end
+		local enemyAtk = isEnemyAttackingState(bestC)
+		if weapon ~= nil and bestD <= meleeRange then
+			if not enemyAtk or now < State.CounterUntil then
+				if Config.AutoHeavy then doHeavy() end
+				if Config.AutoLight then doLight() end
+			end
 		end
 	else
 		State.TargetName, State.TargetDist = "None", 0
-		if not State.Blocking then State.Status = "STANDBY" end
+		if not State.Blocking and not anyThreatActive then State.Status = "STANDBY" end
 	end
 
 	if Config.AutoSkill and not State.Blocking and getHeldWeapon(Config.AutoEquipWeapon) ~= nil and #State.ActiveCombatIds > 0 then
@@ -1991,10 +2145,13 @@ bindToggle(tCombat, "AutoBlock", "Auto Block (Animasyon Anında)", "Sadece düş
 	refreshTouchButtons()
 	if not Config.AutoBlock and not Config.AutoParry then releaseBlock() end
 end)
+bindDropdown(tCombat, "TargetMode", "Target Mode (PvP/NPC)", TargetConfig.TargetModes, refreshNPCs)
+bindToggle(tCombat, "FacingFilter", "Facing Dot Filter", "Sadece sana dönük saldırılarda blok/parry atar")
+bindToggle(tCombat, "AnimAutoLearn", "Anim ID Auto-Learner", "Yeni saldırı animasyonlarını Log ve Console'a yazar")
 bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash", "Guard kırılınca veya Feint gelince Dash atar", refreshTouchButtons)
 bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Saldırıda Kaç)", "Düşman saldırırken Dash atarak kaçar", refreshTouchButtons)
-bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.4, 3.0, 0.1)
-bindToggle(tCombat, "AutoHeavy", "Auto Heavy", "Düşman saldırmazken yakından Heavy atar", refreshTouchButtons)
+bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.35, 3.0, 0.05)
+bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik)", "Karşı kritik ve yakından ağır saldırı atar", refreshTouchButtons)
 bindToggle(tCombat, "AutoLight", "Auto Light (M1)", "Yakındaki hedefe otomatik hafif saldırı yapar")
 bindToggle(tCombat, "AutoEquipWeapon", "Auto Equip Weapon", "Silah elinde değilse otomatik kuşanır")
 bindToggle(tCombat, "AutoSkill", "Auto Skill (Race Skills)", "Sadece mevcut ırkın aktif skillerini kullanır", scanCombatButtonsAndSkills)
@@ -2021,7 +2178,7 @@ tCombat:Button({
 
 -- SKILLS & ESP TAB
 bindToggle(tSkills, "BanditESP", "Slim Bandit ESP", "Yakındaki haydutların mesafe ve canını gösterir", updateBanditESP)
-bindToggle(tSkills, "QuickSkillBar", "Right Race Skill Bar", "Sağda sadece mevcut ırkının skillerini gösterir", function(v)
+bindToggle(tSkills, "QuickSkillBar", "Right Race Skill Bar", "Sağ üstte kompakt ırk skill barı gösterir", function(v)
 	if v then scanCombatButtonsAndSkills() end
 	if State.QuickBarFrame then State.QuickBarFrame.Visible = v end
 end)
@@ -2044,6 +2201,7 @@ tSkills:Button({
 
 -- FISHING TAB
 bindToggle(tFish, "AutoFishFarm", "AUTO FARM FISH", "Otomatik olta atar, tutar ve satar")
+bindToggle(tFish, "AutoUpgradeRod", "Auto Upgrade Rod", "Ryo yettikçe Takeshi'den üst oltayı alır ve kuşanır")
 bindToggle(tFish, "AutoHoverFish", "Hover At FishPrompt", "Balık noktasının üstünde sabit durur", function(v)
 	if not v then clearFishHold() end
 end)
@@ -2057,6 +2215,7 @@ tFish:Button({
 })
 
 -- CONFIG & SYSTEM TAB
+bindToggle(tCfg, "AntiAFK", "Anti-AFK Protection", "20 dakikalık hareketsizlik atmasını engeller")
 bindToggle(tCfg, "LagOptimization", "Auto Lag Optimizer (FPS Boost)", "Açılışta otomatik başlar; çimen, gölge ve efektleri temizler", function(v)
 	applyDeepLagOptimization(v)
 	notifyUser("Lag Optimizer", v and "Aktif edildi! (FPS Boost)" or "Kapatıldı", 2, "zap")
@@ -2146,6 +2305,25 @@ tCfg:Button({
 -- ============================================================================
 -- BAŞLATMA VE ANA DÖNGÜLER
 -- ============================================================================
+if LP then
+	addConn(LP.Idled:Connect(function()
+		if not State.Running or not Config.AntiAFK then return end
+		pcall(function()
+			local cam = Workspace.CurrentCamera
+			if cam then
+				cam.CFrame = cam.CFrame * CFrame.Angles(0, 0.0015, 0)
+				task.delay(0.08, function()
+					if State.Running and Workspace.CurrentCamera then
+						pcall(function()
+							Workspace.CurrentCamera.CFrame = Workspace.CurrentCamera.CFrame * CFrame.Angles(0, -0.0015, 0)
+						end)
+					end
+				end)
+			end
+		end)
+	end))
+end
+
 local function hookCharWeapons(char)
 	if not char then return end
 	refreshTouchButtons()
@@ -2210,11 +2388,11 @@ addConn(RunService.Heartbeat:Connect(function(dt)
 	end
 end))
 
--- COMBAT DÖNGÜSÜ (0.05s = Kasmaz, Blok/Parry Animasyon Zamanlamasıyla!)
+-- COMBAT DÖNGÜSÜ (0.025s = Hızlı Refleks + Animasyon Zamanlaması)
 spawnLoop(function()
 	while State.Running do
 		stepCombat()
-		task.wait(0.05)
+		task.wait(0.025)
 	end
 end)
 
@@ -2240,7 +2418,8 @@ end)
 spawnLoop(function()
 	while State.Running do
 		if Config.BanditESP then pcall(updateBanditESP) end
-		task.wait(0.8)
+		pcall(updateQuickBarCooldowns)
+		task.wait(0.25)
 	end
 end)
 
@@ -2249,8 +2428,8 @@ spawnLoop(function()
 		task.wait(0.9)
 		if not State.Running then break end
 		local remSweep = math.max(0, math.ceil(State.NextSweepAt - os.clock()))
-		local combatTxt = string.format("%s | Target: %s (%.1fm) | FPS: %d\nRace: %s (%d skill) | Ping: %dms | LagOpt: %s | Sweep: %ds",
-			State.Status, State.TargetName, State.TargetDist, State.FPS, State.CurrentRace, #State.ActiveCombatIds, State.PingMs, LagOpt.Active and "ON" or "OFF", remSweep)
+		local combatTxt = string.format("%s | %s: %s (%.1fm) | FPS: %d\nRace: %s (%d skill) | Ping: %dms | LagOpt: %s | Sweep: %ds",
+			State.Status, Config.TargetMode, State.TargetName, State.TargetDist, State.FPS, State.CurrentRace, #State.ActiveCombatIds, State.PingMs, LagOpt.Active and "ON" or "OFF", remSweep)
 		setParagraphText(State.StatusPara, "Combat Status", combatTxt)
 
 		local fishTxt = string.format("%s | Role: %s\nFish: %d (Val: %d) | Ryo: %d | Energy: %d%%",
