@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (0-ERROR • NO-STOP V3/V4 • 14+ LANG • 360° AIM • ALWAYS DASH • ULTRA FPS)
+-- TEFECİ HUB • BLOX FRUITS (0-ERROR • NO-STOP V3/V4 • 14+ LANG • 360° AIM • SILENT CAM TURN • ULTRA FPS)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -88,7 +88,8 @@ local Config = {
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, AutoMultiJump = true, DashHealthThreshold = 50,
 	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14,
-	DynamicCamLock = false, CamSmoothness = 0.28, CamLockOnlyInCombat = true,
+	SilentCamTurn = true, CamTurnDeadzone = 0.965,
+	DynamicCamLock = false, CamSmoothness = 0.22, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.60,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.0,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
@@ -103,7 +104,7 @@ local State = {
 	Running = true, IsLoading = false, Status = "STANDBY", TargetName = "None", TargetDist = 0, TargetHP = 0, TargetFrozen = false,
 	InPvP = false, InSafeZone = false, SafeZoneUntil = 0, DeadLockUntil = 0, InCombat = false, Kills = 0,
 	ActiveRival = nil, RivalUntil = 0, ThreatMap = setmetatable({}, { __mode = "k" }),
-	LastDamageTime = 0, KenUntil = 0, CurrentTarget = nil, NearbyEnemyCount = 0,
+	LastDamageTime = 0, KenUntil = 0, CurrentTarget = nil, LockedCamTarget = nil, CamTargetLockUntil = 0, NearbyEnemyCount = 0,
 	Fps = 60, PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, LastJump = 0, LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
 	LastSkill = 0, SkillIdx = 1, ComboStepIdx = 1, NextComboAt = 0, DetectedLoadout = "Auto",
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
@@ -346,7 +347,7 @@ local function applyAdvancedLagOptimizer(enabled)
 	State.LagDescConn = addConn(Workspace.DescendantAdded:Connect(function(d) if State.Running and Config.LagOptimization then optimizeEffect(d) end end))
 end
 
--- AIM / CAM / FLASH STEP / DASH / JUMP / HITBOX
+-- AIM / SMART SILENT CAM TURN (NO CHAR SPIN) / FLASH STEP / DASH / JUMP / HITBOX
 local function isTargetStunnedOrFrozen(model)
 	if not model or not model.Parent then return false end
 	local r = getRoot(model); local h = getHum(model); if not r or not h then return false end
@@ -359,6 +360,32 @@ end
 local function getPredictedTargetCF(targetChar)
 	local tr = getRoot(targetChar); if not tr then return nil end
 	return CFrame.new(tr.Position + (tr.AssemblyLinearVelocity * Config.SilentAimPrediction) + Vector3.new(0, 0.5, 0))
+end
+
+local function pickSmartCamTarget()
+	local now = tick()
+	local active = State.ActiveRival
+	if active and isAlive(active) and (not Config.SkipSafeZoneTargets or not isCharInSafeZone(active)) then
+		State.LockedCamTarget = active
+		State.CamTargetLockUntil = now + 1.2
+		return active
+	end
+	if State.LockedCamTarget and isAlive(State.LockedCamTarget) and now < State.CamTargetLockUntil then
+		local lr = getRoot(LP and LP.Character)
+		local tr = getRoot(State.LockedCamTarget)
+		if lr and tr and (tr.Position - lr.Position).Magnitude <= Config.AttackRange * 1.35 then
+			if not Config.SkipSafeZoneTargets or not isCharInSafeZone(State.LockedCamTarget) then
+				return State.LockedCamTarget
+			end
+		end
+	end
+	local cur = State.CurrentTarget
+	if cur and isAlive(cur) then
+		State.LockedCamTarget = cur
+		State.CamTargetLockUntil = now + 0.9
+		return cur
+	end
+	return nil
 end
 
 local function setupSilentMouseHook()
@@ -390,17 +417,26 @@ end
 local function setupDynamicCamLock()
 	pcall(function() RunService:UnbindFromRenderStep(CAM_BIND) end)
 	RunService:BindToRenderStep(CAM_BIND, Enum.RenderPriority.Camera.Value + 5, function()
-		if not State.Running or not Config.DynamicCamLock or tick() < State.DeadLockUntil then return end
+		if not State.Running or tick() < State.DeadLockUntil then return end
 		if Config.PauseInSafeZone and State.InSafeZone then return end
-		local target = State.CurrentTarget; if not target or not isAlive(target) then return end
-		if Config.CamLockOnlyInCombat and target ~= State.ActiveRival and not (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill) then return end
+		local wantTurn = Config.DynamicCamLock or Config.SilentCamTurn
+		if not wantTurn then return end
+		local target = pickSmartCamTarget(); if not target or not isAlive(target) then return end
+		local inCombat = (target == State.ActiveRival) or (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill)
+		if Config.CamLockOnlyInCombat and not inCombat then return end
 		local cam = Workspace.CurrentCamera; local tr = getRoot(target); local pred = getPredictedTargetCF(target)
-		if cam and tr and pred then
-			local velMag = tr.AssemblyLinearVelocity.Magnitude; local dist = (pred.Position - cam.CFrame.Position).Magnitude
-			local alpha = math.clamp(Config.CamSmoothness + math.clamp((velMag / 140) + (dist < 25 and 0.12 or 0), 0, 0.35), 0.08, 1.0)
-			local goal = CFrame.lookAt(cam.CFrame.Position, pred.Position)
-			cam.CFrame = (alpha >= 0.96) and goal or cam.CFrame:Lerp(goal, alpha)
-		end
+		if not cam or not tr or not pred then return end
+		local camPos = cam.CFrame.Position
+		local toTarget = pred.Position - camPos
+		if toTarget.Magnitude < 1 then return end
+		local dir = toTarget.Unit
+		local dot = cam.CFrame.LookVector:Dot(dir)
+		if Config.SilentCamTurn and not Config.DynamicCamLock and dot > (tonumber(Config.CamTurnDeadzone) or 0.965) then return end
+		local velMag = tr.AssemblyLinearVelocity.Magnitude; local dist = toTarget.Magnitude
+		local baseSmooth = Config.DynamicCamLock and Config.CamSmoothness or math.min(Config.CamSmoothness, 0.18)
+		local alpha = math.clamp(baseSmooth + math.clamp((velMag / 220) + (dist < 22 and 0.06 or 0), 0, 0.22), 0.05, 0.95)
+		local goal = CFrame.lookAt(camPos, pred.Position)
+		cam.CFrame = (alpha >= 0.96) and goal or cam.CFrame:Lerp(goal, alpha)
 	end)
 end
 
@@ -428,24 +464,7 @@ local function doSmartGameDash(reason, threatModel)
 	local lc = LP and LP.Character; local lr = getRoot(lc); local hum = getHum(lc)
 	if not lr or not hum or hum.Health <= 0 or hum.Sit then return end
 	State.LastDash = now; State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
-	local threat = (threatModel and isAlive(threatModel) and threatModel) or (State.ActiveRival and isAlive(State.ActiveRival) and State.ActiveRival) or (State.CurrentTarget and isAlive(State.CurrentTarget) and State.CurrentTarget)
-	local tr = threat and getRoot(threat)
-	if tr then
-		if reason == "GAP CLOSE" then
-			local tw = Vector3.new(tr.Position.X - lr.Position.X, 0, tr.Position.Z - lr.Position.Z)
-			if tw.Magnitude > 0.1 then lr.CFrame = CFrame.lookAt(lr.Position, lr.Position + tw.Unit) end
-		else
-			local away = Vector3.new(lr.Position.X - tr.Position.X, 0, lr.Position.Z - tr.Position.Z)
-			if away.Magnitude > 0.1 then
-				local dir = away.Unit; local hpPct = (hum.Health / math.max(hum.MaxHealth, 1)) * 100
-				if hpPct > Config.DashHealthThreshold and (reason == "STRAFE" or reason == "MULTI") then
-					local side = (math.random(0, 1) == 0) and Vector3.new(-dir.Z, 0, dir.X) or Vector3.new(dir.Z, 0, -dir.X)
-					dir = (dir * 0.45 + side * 0.85).Unit
-				end
-				lr.CFrame = CFrame.lookAt(lr.Position, lr.Position + dir)
-			end
-		end
-	end
+	-- Karakter gövdesini zorla döndürmeden yalnızca dash sinyali gönder
 	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.Q, 0.06) end
 	local tg = PG and PG:FindFirstChild("TouchGui"); local db = tg and tg:FindFirstChild("Dash", true)
 	if db and db:IsA("GuiButton") then fireGuiSignal(db.Activated); fireGuiSignal(db.MouseButton1Click) end
@@ -850,12 +869,12 @@ local HakiPara   = uiSafe(function() return TabHaki:Paragraph({ Title = "Haki & 
 Controls.ComboPreview = uiSafe(function() return TabCombo:Paragraph({ Title = "Active Smart Combo", Desc = "" }) end)
 
 uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable All PvP Essentials", Callback = function()
-	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true; Config.SilentAim = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true
-	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "AutoCombo", "AutoSmartDash", "AutoMultiJump" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
+	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true; Config.SilentAim = true; Config.SilentCamTurn = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true
+	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "SilentCamTurn", "AutoCombo", "AutoSmartDash", "AutoMultiJump" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
 	scheduleAutoSave(); WindUI:Notify({ Title = "PvP Mode", Content = "All PvP essentials enabled!", Duration = 2.5 })
 end }) end)
 Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end }) end)
-Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil end; scheduleAutoSave() end }) end)
+Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil; State.LockedCamTarget = nil end; scheduleAutoSave() end }) end)
 Controls.AutoAttack = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Attack (Real Anim M1)", Value = Config.AutoAttack, Callback = function(v) Config.AutoAttack = v; scheduleAutoSave() end }) end)
 Controls.KillAura = uiSafe(function() return TabCombat:Toggle({ Title = "Kill Aura (360° NPC & Player)", Value = Config.KillAura, Callback = function(v) Config.KillAura = v; scheduleAutoSave() end }) end)
 Controls.PrioritizePlayers = uiSafe(function() return TabCombat:Toggle({ Title = "Prioritize Players Over NPCs", Value = Config.PrioritizePlayers, Callback = function(v) Config.PrioritizePlayers = v; scheduleAutoSave() end }) end)
@@ -881,6 +900,7 @@ uiSafe(function() TabCombo:Button({ Title = "+ Add Combo Step", Callback = funct
 uiSafe(function() TabCombo:Button({ Title = "- Remove Last Step", Callback = function() if #State.ComboSteps > 0 then table.remove(State.ComboSteps); State.ComboStepIdx = 1; refreshComboDisplay(); scheduleAutoSave() end end }) end)
 uiSafe(function() TabCombo:Button({ Title = "Clear All Steps", Callback = function() State.ComboSteps = {}; State.ComboStepIdx = 1; refreshComboDisplay(); scheduleAutoSave() end }) end)
 
+Controls.SilentCamTurn = uiSafe(function() return TabSkills:Toggle({ Title = "Silent Cam Turn (No Char Spin)", Value = Config.SilentCamTurn, Callback = function(v) Config.SilentCamTurn = v; scheduleAutoSave() end }) end)
 Controls.DynamicCamLock = uiSafe(function() return TabSkills:Toggle({ Title = "Dynamic Camera Lock", Value = Config.DynamicCamLock, Callback = function(v) Config.DynamicCamLock = v; scheduleAutoSave() end }) end)
 Controls.CamSmoothness = uiSafe(function() return TabSkills:Slider({ Title = "Camera Smoothness", Value = { Min = 0.08, Max = 1.0, Default = Config.CamSmoothness }, Step = 0.02, Callback = function(v) Config.CamSmoothness = v; scheduleAutoSave() end }) end)
 Controls.CamLockOnlyInCombat = uiSafe(function() return TabSkills:Toggle({ Title = "CamLock Only In Combat", Value = Config.CamLockOnlyInCombat, Callback = function(v) Config.CamLockOnlyInCombat = v; scheduleAutoSave() end }) end)
@@ -945,7 +965,7 @@ applyAdvancedLagOptimizer(true); hookSafeZoneFolder(); hookSafeZoneNotifications
 if LP then addConn(LP.Idled:Connect(function() if State.Running and Config.AntiAFK then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end end)) end
 
 local function clearCombatLocksOnDeath()
-	State.CurrentTarget = nil; State.ActiveRival = nil; State.TargetName = "None"
+	State.CurrentTarget = nil; State.LockedCamTarget = nil; State.CamTargetLockUntil = 0; State.ActiveRival = nil; State.TargetName = "None"
 	State.LastDamageTime = 0; State.KenUntil = 0; State.InCombat = false
 	State.DeadLockUntil = tick() + 3.0
 	table.clear(State.ThreatMap); restoreHitboxes(); updateTargetHighlight(nil)
@@ -1010,7 +1030,7 @@ addConn(RunService.Heartbeat:Connect(function()
 		for _, o in ipairs(lc:GetChildren()) do if o:IsA("BodyVelocity") or o:IsA("BodyAngularVelocity") or o:IsA("LinearVelocity") then o:Destroy() end end
 	end
 	local now = tick(); if now - State.LastHeartbeatScan < 0.05 then return end; State.LastHeartbeatScan = now
-	if Config.PauseInSafeZone and State.InSafeZone then if State.CurrentTarget ~= nil then State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil) end; return end
+	if Config.PauseInSafeZone and State.InSafeZone then if State.CurrentTarget ~= nil then State.CurrentTarget = nil; State.LockedCamTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil) end; return end
 	if State.CurrentTarget and (not isAlive(State.CurrentTarget) or isTradingOrSitting(State.CurrentTarget)) then State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil) end
 	if State.ActiveRival and (not isAlive(State.ActiveRival) or isTradingOrSitting(State.ActiveRival)) then State.ActiveRival = nil end
 	if (Config.TargetType == "Players" or Config.TargetType == "Both") and Config.PrioritizePlayers then
@@ -1034,7 +1054,7 @@ spawnLoop(function()
 		local lc = LP and LP.Character; local hum = getHum(lc)
 		if lc and hum and hum.Health > 0 and not hum.Sit and tick() >= State.DeadLockUntil then
 			if Config.PauseInSafeZone and State.InSafeZone then
-				applyHitboxExpander({}); updateTargetHighlight(nil); State.CurrentTarget = nil; State.NearbyEnemyCount = 0; State.Status = "SAFE ZONE • PROTECTED"
+				applyHitboxExpander({}); updateTargetHighlight(nil); State.CurrentTarget = nil; State.LockedCamTarget = nil; State.NearbyEnemyCount = 0; State.Status = "SAFE ZONE • PROTECTED"
 			else
 				local targets = getNearbyTargets(); applyHitboxExpander(targets); local top = targets[1]; State.NearbyEnemyCount = #targets
 				if top and isAlive(top.model) and not (top.isPlayer and isTradingOrSitting(top.model)) then
