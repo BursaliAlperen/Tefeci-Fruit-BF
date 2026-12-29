@@ -123,7 +123,7 @@ local TargetConfig = {
 		BlockHoldDuration = 0.45,
 		ParryLeadMs = 170,
 		ParryCooldown = 0.14,
-		DashCooldown = 0.85,
+		DashCooldown = 0.95,
 		SkillInterval = 2.2,
 		FishSellLimit = 5,
 		EnergyResetPercent = 15,
@@ -619,7 +619,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- COMBAT & RANGE-BASED AI (YAKINDA BLOK/PARRY • UZAKTA DASH • COUNTER CRIT)
+-- COMBAT & RANGE-BASED AI (SİLAH KONTROLLÜ SMART DASH • BLOK/PARRY • COUNTER)
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -698,6 +698,39 @@ local function releaseBlock(targetChar)
 	State.BlkUntil = 0
 end
 
+local function getHeldWeapon(autoEquip)
+	local c = LP.Character
+	if not c then return nil end
+	for _, ch in ipairs(c:GetChildren()) do
+		if ch:IsA("Tool") and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
+			return ch
+		end
+	end
+	if autoEquip then
+		local bp = LP:FindFirstChildOfClass("Backpack")
+		local hum = c:FindFirstChildOfClass("Humanoid")
+		if bp and hum then
+			for _, ch in ipairs(bp:GetChildren()) do
+				if ch:IsA("Tool") and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
+					pcall(function() hum:EquipTool(ch) end)
+					return ch
+				end
+			end
+		end
+	end
+	return nil
+end
+
+local function getEnergyPct()
+	local st = LP.Character and LP.Character:FindFirstChild(TargetConfig.Paths.StatsFolder)
+	if not st then return nil end
+	local e, me = st:GetAttribute(TargetConfig.Attributes.Energy), st:GetAttribute(TargetConfig.Attributes.MaxEnergy)
+	if type(e) ~= "number" or type(me) ~= "number" or me <= 0 then return nil end
+	local p = math.floor(math.clamp((e / me) * 100, 0, 100) + 0.5)
+	State.EnergyPct = p
+	return p
+end
+
 local function doBlock(dur, targetChar)
 	if not State.Running then return false end
 	if not State.TouchBtns.Block then refreshTouchButtons() end
@@ -762,10 +795,24 @@ local function doParry(targetChar, holdOverride)
 	return false
 end
 
-local function doSmartDash()
+local function doSmartDash(isManual, reasonTag)
 	local now = os.clock()
-	local cd = math.clamp(tonumber(Config.DashCooldown) or 0.85, 0.35, 3.0)
+	local cd = math.clamp(tonumber(Config.DashCooldown) or 0.95, 0.35, 3.0)
 	if not State.Running or (now - State.LastDash) < cd then return false end
+
+	-- Otomatik dash sırasında elde kılıç/silah yoksa kesinlikle dash atma
+	if not isManual then
+		local weapon = getHeldWeapon(false)
+		if not weapon then return false end
+
+		-- Enerji kritik düşükse (guard broken hariç) gereksiz dash harcama
+		local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
+		local energy = getEnergyPct()
+		if not guardBroken and energy and energy < 20 then
+			return false
+		end
+	end
+
 	releaseBlock()
 	if not State.TouchBtns.Dash then refreshTouchButtons() end
 	local sent = false
@@ -778,7 +825,10 @@ local function doSmartDash()
 		local dk = KeyMap[string.upper(Config.Keys.Dash or "Q")]
 		if dk and pressKeyCode(dk, 0.05) then sent = true end
 	end
-	if sent then State.LastDash = now; State.Status = "DASH" end
+	if sent then
+		State.LastDash = now
+		State.Status = reasonTag or "DASH"
+	end
 	return sent
 end
 
@@ -855,7 +905,6 @@ end
 
 local function isEnemyFacingMe(ownRoot, enemyRoot, dist)
 	if not Config.FacingFilter or not ownRoot or not enemyRoot then return true end
-	-- Çok yakındaki melee vuruşlarda yan/çapraz saldırıları kaçırmamak için geniş açı
 	if dist and dist <= ((tonumber(Config.MeleeRange) or 11.5) + 1.5) then
 		return true
 	end
@@ -865,29 +914,6 @@ local function isEnemyFacingMe(ownRoot, enemyRoot, dist)
 	if flatToMe.Magnitude < 0.01 or flatLook.Magnitude < 0.01 then return true end
 	local dot = flatLook.Unit:Dot(flatToMe.Unit)
 	return dot >= TargetConfig.Defaults.FacingDotThreshold
-end
-
-local function getHeldWeapon(autoEquip)
-	local c = LP.Character
-	if not c then return nil end
-	for _, ch in ipairs(c:GetChildren()) do
-		if ch:IsA("Tool") and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
-			return ch
-		end
-	end
-	if autoEquip then
-		local bp = LP:FindFirstChildOfClass("Backpack")
-		local hum = c:FindFirstChildOfClass("Humanoid")
-		if bp and hum then
-			for _, ch in ipairs(bp:GetChildren()) do
-				if ch:IsA("Tool") and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
-					pcall(function() hum:EquipTool(ch) end)
-					return ch
-				end
-			end
-		end
-	end
-	return nil
 end
 
 local function isEnemyAttackingState(char)
@@ -931,12 +957,12 @@ local function engageGuardForEnemy(eChar, hitSec)
 	local guardRange = getGuardRange()
 	local inGuardRange, dist = isWithinRangeFast(ownRoot.Position, enemyRoot.Position, guardRange)
 
-	-- Düşman uzaktaysa ASLA blok yapma; yaklaşıp saldırıyorsa/saldırı başlattıysa Dash at
+	-- Düşman uzaktaysa ASLA blok yapma; elinde kılıç varsa ve tehdit/takip gerekiyorsa akıllı dash at
 	if not inGuardRange then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
 		local inDet = isWithinRangeFast(ownRoot.Position, enemyRoot.Position, Config.DetectionRange)
 		if inDet and (Config.AutoSmartDash or Config.DashOnAttack) then
-			return doSmartDash()
+			return doSmartDash(false, "DASH GAP")
 		end
 		return false
 	end
@@ -947,11 +973,14 @@ local function engageGuardForEnemy(eChar, hitSec)
 	local posture = getOwnPostureRatio()
 	local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
 
+	-- Akıllı savunma seçimi: posture kritikse veya guard kırıldıysa dash ile çık
 	if guardBroken or posture >= 0.78 then
-		if Config.AutoSmartDash or Config.DashOnAttack then return doSmartDash() end
+		if Config.AutoSmartDash or Config.DashOnAttack then
+			return doSmartDash(false, "DASH EVADE")
+		end
 	end
 	if Config.DashOnAttack and not Config.AutoParry and not Config.AutoBlock then
-		return doSmartDash()
+		return doSmartDash(false, "DASH DODGE")
 	end
 
 	local hold = math.clamp((tonumber(hitSec) or 0.26) * 0.90 + 0.18, 0.26, 0.70)
@@ -963,7 +992,7 @@ local function engageGuardForEnemy(eChar, hitSec)
 		return doBlock(hold, eChar)
 	end
 	if Config.AutoSmartDash or Config.DashOnAttack then
-		return doSmartDash()
+		return doSmartDash(false, "DASH DODGE")
 	end
 	return false
 end
@@ -995,7 +1024,7 @@ local function scheduleEnemy(eChar, trk)
 
 	if cd.FeintIds[id] then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
-		if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash() end
+		if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash(false, "FEINT DASH") end
 		State.Status = "FEINT"
 		return
 	end
@@ -1005,11 +1034,11 @@ local function scheduleEnemy(eChar, trk)
 	local inDet, dist = isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange)
 	if not inDet then return end
 
-	-- Düşman uzaktayken saldırı animasyonu başlatırsa blok yerine Dash at
+	-- Düşman uzaktayken saldırı animasyonu başlatırsa blok yerine (kılıç varsa) akıllı dash at
 	local guardRange = getGuardRange()
 	if dist > guardRange then
 		if Config.DashOnAttack or Config.AutoSmartDash then
-			doSmartDash()
+			doSmartDash(false, "DASH GAP")
 		end
 		return
 	end
@@ -1091,7 +1120,7 @@ local function attachEnemy(c)
 				local inDet, dist = isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange)
 				if not inDet then return end
 				if dist > getGuardRange() then
-					if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash() end
+					if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash(false, "DASH GAP") end
 					return
 				end
 				State.ThreatUntil[c] = os.clock() + 0.65
@@ -1672,16 +1701,6 @@ local function tryUpgradeRod(char, curRank)
 	return false
 end
 
-local function getEnergyPct()
-	local st = LP.Character and LP.Character:FindFirstChild(TargetConfig.Paths.StatsFolder)
-	if not st then return nil end
-	local e, me = st:GetAttribute(TargetConfig.Attributes.Energy), st:GetAttribute(TargetConfig.Attributes.MaxEnergy)
-	if type(e) ~= "number" or type(me) ~= "number" or me <= 0 then return nil end
-	local p = math.floor(math.clamp((e / me) * 100, 0, 100) + 0.5)
-	State.EnergyPct = p
-	return p
-end
-
 local function ensureFisher(force)
 	if not State.Running then return false end
 	local st = LP.Character and LP.Character:FindFirstChild(TargetConfig.Paths.StatsFolder)
@@ -1790,7 +1809,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (Yakında Blok/Parry • Uzakta Dash • Counter Crit)
+-- SWEEP & COMBAT STEP (Silah Kontrollü Smart Dash • Yakın Blok • Counter Crit)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -1821,8 +1840,10 @@ local function stepCombat()
 		return
 	end
 
-	if lc:GetAttribute(TargetConfig.Attributes.GuardBroken) == true and Config.AutoSmartDash then
-		doSmartDash()
+	local heldWeapon = getHeldWeapon(Config.AutoEquipWeapon)
+
+	if lc:GetAttribute(TargetConfig.Attributes.GuardBroken) == true and Config.AutoSmartDash and heldWeapon ~= nil then
+		doSmartDash(false, "GUARD DASH")
 	end
 
 	getPingLead()
@@ -1851,18 +1872,19 @@ local function stepCombat()
 
 					if wantGuard then
 						if d <= guardRange then
-							-- Yakın dövüş savunma menzili: saldırı varsa hemen Blok/Parry
 							if atk and isEnemyFacingMe(lr, er, d) then
 								anyThreatActive = true
 								engageGuardForEnemy(c, 0.28)
 							end
 						else
-							-- Düşman uzaktayken asla blok yapma; Dash ile mesafe kapat/kaçın
+							-- Uzaktaki düşmanda bloğu bırak; sadece elde kılıç varken ve düşman saldırı/takip halindeyse akıllı dash at
 							if State.BlockTarget == c then
 								releaseBlock(c)
 							end
-							if (Config.AutoSmartDash or Config.DashOnAttack) and (atk or d > (meleeRange + 4)) then
-								doSmartDash()
+							if heldWeapon ~= nil and (Config.AutoSmartDash or Config.DashOnAttack) then
+								if atk or (d > (meleeRange + 5) and isEnemyFacingMe(lr, er, d)) then
+									doSmartDash(false, atk and "DASH DODGE" or "DASH GAP")
+								end
 							end
 						end
 					end
@@ -1897,9 +1919,8 @@ local function stepCombat()
 	if bestC then
 		State.TargetName = bestC.Name
 		State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
-		local weapon = getHeldWeapon(Config.AutoEquipWeapon)
 		local enemyAtk = isEnemyAttackingState(bestC)
-		if weapon ~= nil and bestD <= meleeRange then
+		if heldWeapon ~= nil and bestD <= meleeRange then
 			if not enemyAtk or now < State.CounterUntil then
 				if Config.AutoHeavy then doHeavy() end
 				if Config.AutoLight then doLight() end
@@ -1910,7 +1931,7 @@ local function stepCombat()
 		if not State.Blocking and not anyThreatActive then State.Status = "STANDBY" end
 	end
 
-	if Config.AutoSkill and not State.Blocking and getHeldWeapon(Config.AutoEquipWeapon) ~= nil and #State.ActiveCombatIds > 0 then
+	if Config.AutoSkill and not State.Blocking and heldWeapon ~= nil and #State.ActiveCombatIds > 0 then
 		if now - State.LastSkill >= Config.SkillInterval then
 			local chosen = nil
 			if Config.SkillMode == "Single Selected" and Config.SelectedSkillId ~= "Cycle All" then
@@ -2214,8 +2235,8 @@ end)
 bindDropdown(tCombat, "TargetMode", "Target Mode (PvP/NPC)", TargetConfig.TargetModes, refreshNPCs)
 bindToggle(tCombat, "FacingFilter", "Facing Dot Filter", "Sadece sana dönük saldırılarda blok/parry atar")
 bindToggle(tCombat, "AnimAutoLearn", "Anim ID Auto-Learner", "Yeni saldırı animasyonlarını Log ve Console'a yazar")
-bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash", "Düşman uzaktayken veya guard kırılınca Dash atar", refreshTouchButtons)
-bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Uzak/Saldırı Dash)", "Uzaktaki veya saldıran düşmana karşı Dash kullanır", refreshTouchButtons)
+bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash (Silahlı)", "Sadece elinde silah varken takip/feint/guard kırılmasında akıllı Dash atar", refreshTouchButtons)
+bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Silahlı Kaçış)", "Elinde silah varken uzak/tehlikeli saldırılarda Dash kullanır", refreshTouchButtons)
 bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.35, 3.0, 0.05)
 bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik)", "Karşı kritik ve yakından ağır saldırı atar", refreshTouchButtons)
 bindToggle(tCombat, "AutoLight", "Auto Light (M1)", "Yakındaki hedefe otomatik hafif saldırı yapar")
@@ -2230,7 +2251,7 @@ bindSlider(tCombat, "BlockHoldDuration", "Block Hold Duration (s)", "Blok tutma 
 tCombat:Button({
 	Title = "Dash Now",
 	Desc = "Manuel olarak anında Dash atar",
-	Callback = function() doSmartDash() end,
+	Callback = function() doSmartDash(true, "DASH") end,
 })
 
 tCombat:Button({
