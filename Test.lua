@@ -275,6 +275,7 @@ local State = {
 	ThreatUntil = setmetatable({}, { __mode = "k" }),
 	ParriedUntil = setmetatable({}, { __mode = "k" }),
 	TrackCooldowns = setmetatable({}, { __mode = "k" }),
+	ScheduledHits = setmetatable({}, { __mode = "k" }),
 	NPCs = {},
 	NPCSet = setmetatable({}, { __mode = "k" }),
 	NPCRefs = setmetatable({}, { __mode = "k" }),
@@ -302,10 +303,15 @@ local State = {
 local LagOpt = {
 	Active = false,
 	Conn = nil,
+	DrainConn = nil,
 	ScanToken = 0,
 	OptimizedCount = 0,
 	SavedOrig = false,
 	Orig = {},
+	Queue = {},
+	QueueHead = 1,
+	QueuedSet = setmetatable({}, { __mode = "k" }),
+	BudgetPerFrame = 80,
 }
 
 local KeyMap = {
@@ -434,42 +440,94 @@ local function getPingLead()
 end
 
 -- ============================================================================
--- GERÇEK LAG ÖNLEYİCİ (DONMASIZ BATCH + TERRAIN + LIGHTING + 3D RENDER)
+-- GERÇEK LAG ÖNLEYİCİ (BÜTÇELİ KUYRUK + TERRAIN + LIGHTING + 3D RENDER)
 -- ============================================================================
+local function enqueueLagOpt(inst)
+	if not inst or LagOpt.QueuedSet[inst] then return end
+	LagOpt.QueuedSet[inst] = true
+	LagOpt.Queue[#LagOpt.Queue + 1] = inst
+end
+
+local function clearLagQueue()
+	table.clear(LagOpt.Queue)
+	LagOpt.QueueHead = 1
+	table.clear(LagOpt.QueuedSet)
+end
+
 local function optimizeInstance(inst)
 	if not inst or not inst.Parent then return end
-	if inst:IsA("ParticleEmitter") or inst:IsA("Trail") or inst:IsA("Beam") or inst:IsA("Smoke") or inst:IsA("Fire") or inst:IsA("Sparkles") then
+	local cls = inst.ClassName
+	if cls == "ParticleEmitter" or cls == "Trail" or cls == "Beam" or cls == "Smoke" or cls == "Fire" or cls == "Sparkles" then
 		inst.Enabled = false
-		if inst:IsA("ParticleEmitter") or inst:IsA("Trail") then pcall(inst.Clear, inst) end
-		LagOpt.OptimizedCount = LagOpt.OptimizedCount + 1
-	elseif inst:IsA("PointLight") or inst:IsA("SpotLight") or inst:IsA("SurfaceLight") then
+		if cls == "ParticleEmitter" or cls == "Trail" then
+			local clearFn = inst.Clear
+			if clearFn then pcall(clearFn, inst) end
+		end
+		LagOpt.OptimizedCount += 1
+	elseif cls == "PointLight" or cls == "SpotLight" or cls == "SurfaceLight" then
 		inst.Enabled = false
-		LagOpt.OptimizedCount = LagOpt.OptimizedCount + 1
-	elseif inst:IsA("Explosion") then
+		LagOpt.OptimizedCount += 1
+	elseif cls == "Explosion" then
 		inst.Visible = false
-	elseif inst:IsA("BasePart") and not inst:IsA("Terrain") then
+	elseif inst:IsA("BasePart") and cls ~= "Terrain" then
 		inst.CastShadow = false
 		inst.Reflectance = 0
 		if inst.Material ~= Enum.Material.SmoothPlastic then
 			inst.Material = Enum.Material.SmoothPlastic
 		end
-		LagOpt.OptimizedCount = LagOpt.OptimizedCount + 1
-	elseif inst:IsA("Decal") or inst:IsA("Texture") then
+		LagOpt.OptimizedCount += 1
+	elseif cls == "Decal" or cls == "Texture" then
 		inst.Transparency = 1
-		LagOpt.OptimizedCount = LagOpt.OptimizedCount + 1
-	elseif inst:IsA("SpecialMesh") then
+		LagOpt.OptimizedCount += 1
+	elseif cls == "SpecialMesh" then
 		inst.TextureId = ""
 	end
 end
 
+local function startLagQueueDrain()
+	if LagOpt.DrainConn then return end
+	LagOpt.DrainConn = addConn(RunService.Heartbeat:Connect(function()
+		if not State.Running or not LagOpt.Active then return end
+		local head = LagOpt.QueueHead
+		local tail = #LagOpt.Queue
+		if head > tail then
+			clearLagQueue()
+			return
+		end
+		local processed = 0
+		local budget = LagOpt.BudgetPerFrame
+		while head <= tail and processed < budget do
+			local inst = LagOpt.Queue[head]
+			LagOpt.Queue[head] = nil
+			head += 1
+			processed += 1
+			if inst then
+				LagOpt.QueuedSet[inst] = nil
+				if inst.Parent then
+					pcall(optimizeInstance, inst)
+				end
+			end
+		end
+		LagOpt.QueueHead = head
+		if head > tail then
+			clearLagQueue()
+		end
+	end))
+end
+
 local function applyDeepLagOptimization(enabled)
-	LagOpt.ScanToken = LagOpt.ScanToken + 1
+	LagOpt.ScanToken += 1
 	local myToken = LagOpt.ScanToken
 
 	if LagOpt.Conn then
 		pcall(function() LagOpt.Conn:Disconnect() end)
 		LagOpt.Conn = nil
 	end
+	if LagOpt.DrainConn then
+		pcall(function() LagOpt.DrainConn:Disconnect() end)
+		LagOpt.DrainConn = nil
+	end
+	clearLagQueue()
 
 	LagOpt.Active = enabled == true
 
@@ -528,28 +586,29 @@ local function applyDeepLagOptimization(enabled)
 		end
 	end)
 
-	-- Kasma/donma yapmayan 50'serli hafif tarama
+	startLagQueueDrain()
+
 	task.spawn(function()
 		local descendants = Workspace:GetDescendants()
 		for i = 1, #descendants do
 			if not State.Running or not Config.LagOptimization or LagOpt.ScanToken ~= myToken then return end
-			pcall(optimizeInstance, descendants[i])
-			if i % 50 == 0 then task.wait() end
+			enqueueLagOpt(descendants[i])
+			if i % 250 == 0 then task.wait() end
 		end
 		if State.Running and Config.LagOptimization and LagOpt.ScanToken == myToken then
-			pushLog(string.format("Lag Önleyici aktif (%d nesne temizlendi)", LagOpt.OptimizedCount))
+			pushLog(string.format("Lag Önleyici kuyruğu hazır (%d nesne)", #descendants))
 		end
 	end)
 
 	LagOpt.Conn = addConn(Workspace.DescendantAdded:Connect(function(desc)
 		if State.Running and Config.LagOptimization then
-			pcall(optimizeInstance, desc)
+			enqueueLagOpt(desc)
 		end
 	end))
 end
 
 -- ============================================================================
--- COMBAT & INSTANT AUTO PARRY & DASH MOTORU
+-- COMBAT & ANIMATION-TIMED BLOCK / PARRY & DASH MOTORU
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -631,7 +690,7 @@ end
 local function doBlock(dur, targetChar)
 	if not State.Running then return false end
 	if not State.TouchBtns.Block then refreshTouchButtons() end
-	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.20, 1.2)
+	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.16, 0.95)
 	local now = os.clock()
 	if State.Blocking then
 		if targetChar then State.BlockTarget = targetChar end
@@ -670,18 +729,18 @@ local function doBlock(dur, targetChar)
 	return true
 end
 
-local function doParry(targetChar)
+local function doParry(targetChar, holdOverride)
 	local now = os.clock()
 	if now - State.LastParry < TargetConfig.Defaults.ParryCooldown then return false end
 	if targetChar and State.ParriedUntil[targetChar] and now < State.ParriedUntil[targetChar] then return false end
 
 	if State.Blocking then
 		releaseBlock()
-		task.wait(0.025)
+		task.wait(0.02)
 		if not State.Running then return false end
 	end
 
-	local hold = Config.AutoBlock and math.max(Config.BlockHoldDuration, 0.42) or 0.25
+	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.28, 0.18, 0.55)
 	if doBlock(hold, targetChar) then
 		State.LastParry = os.clock()
 		if targetChar then State.ParriedUntil[targetChar] = State.LastParry + 0.28 end
@@ -784,9 +843,6 @@ end
 
 local function isEnemyAttackingState(char)
 	if not char then return false end
-	if char:GetAttribute(TargetConfig.Attributes.Attacking) == true or char:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
-		return true
-	end
 	local threat = State.ThreatUntil[char]
 	return type(threat) == "number" and os.clock() < threat
 end
@@ -805,7 +861,7 @@ local function engageGuardForEnemy(eChar, hitSec)
 	local dist = (enemyRoot.Position - ownRoot.Position).Magnitude
 	if dist > Config.DetectionRange then return false end
 
-	State.ThreatUntil[eChar] = os.clock() + 0.9
+	State.ThreatUntil[eChar] = os.clock() + 0.45
 	local posture = getOwnPostureRatio()
 
 	if Config.DashOnAttack and not Config.AutoParry and not Config.AutoBlock then
@@ -815,15 +871,28 @@ local function engageGuardForEnemy(eChar, hitSec)
 		return doSmartDash()
 	end
 
-	local hold = math.clamp((tonumber(hitSec) or 0.25) + 0.22, 0.28, 1.0)
+	-- Vuruş anına tam oturan kısa blok penceresi (gereksiz uzun blok yok)
+	local hold = math.clamp((tonumber(hitSec) or 0.24) * 0.75 + 0.08, 0.18, 0.52)
 	if Config.AutoParry and posture < 0.82 then
-		return doParry(eChar)
+		return doParry(eChar, math.min(hold, 0.34))
 	elseif Config.AutoBlock then
 		return doBlock(hold, eChar)
 	elseif Config.DashOnAttack then
 		return doSmartDash()
 	end
 	return false
+end
+
+local function computeImpactDelay(trk, hitSec, isParry)
+	local speed = math.max(math.abs(trk.Speed or 1), 0.25)
+	local timePos = math.max(tonumber(trk.TimePosition) or 0, 0)
+	local leadMs = tonumber(Config.ParryLeadMs) or 170
+	local leadSec = isParry
+		and (Config.ParryMode == "Timed" and math.clamp(leadMs / 1000, 0.08, 0.35) or 0.06)
+		or 0.04
+	local impactAt = math.max(hitSec - leadSec, 0)
+	local remaining = (impactAt - timePos) / speed - getPingLead()
+	return math.max(remaining, 0)
 end
 
 local function scheduleEnemy(eChar, trk)
@@ -849,22 +918,22 @@ local function scheduleEnemy(eChar, trk)
 
 	local now = os.clock()
 	local lastTrkTime = State.TrackCooldowns[trk]
-	if lastTrkTime and (now - lastTrkTime) < 0.20 then return end
+	if lastTrkTime and (now - lastTrkTime) < 0.22 then return end
 	State.TrackCooldowns[trk] = now
 
-	State.ThreatUntil[eChar] = now + 0.9
+	local hitSec = cd.HitTimes[id] or 0.24
+	State.ThreatUntil[eChar] = now + math.clamp(hitSec + 0.25, 0.35, 0.85)
+
 	if not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack then return end
 
-	local hitSec = cd.HitTimes[id] or 0.24
+	-- Aynı animasyon vuruşu için birden fazla gecikmeli blok zamanlama
+	local schedUntil = State.ScheduledHits[trk]
+	if schedUntil and now < schedUntil then return end
+	State.ScheduledHits[trk] = now + math.max(hitSec, 0.25)
 
-	if Config.ParryMode == "Instant" or (Config.AutoBlock and not Config.AutoParry) then
-		engageGuardForEnemy(eChar, hitSec)
-		return
-	end
+	local isParry = Config.AutoParry == true
+	local delaySec = computeImpactDelay(trk, hitSec, isParry)
 
-	local leadSec = math.clamp((tonumber(Config.ParryLeadMs) or 170) / 1000, 0.08, 0.35)
-	local speed = math.max(math.abs(trk.Speed or 1), 0.25)
-	local delaySec = math.max(((math.max(hitSec - leadSec, 0) - trk.TimePosition) / speed) - getPingLead(), 0)
 	if delaySec <= 0.025 then
 		engageGuardForEnemy(eChar, hitSec)
 	else
@@ -893,8 +962,24 @@ local function attachEnemy(c)
 		local function onAttackAttr()
 			if not State.Running or (not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack) then return end
 			if c:GetAttribute(TargetConfig.Attributes.Attacking) == true or c:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
-				State.ThreatUntil[c] = os.clock() + 1.0
-				engageGuardForEnemy(c, 0.25)
+				-- Yalnızca aktif saldırı animasyonu oynatan düşmanda kısa tehdit penceresi aç
+				local hum = c:FindFirstChildOfClass("Humanoid")
+				local hasAttackAnim = false
+				if hum then
+					for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
+						if trk.Animation then
+							local aid = extId(trk.Animation.AnimationId)
+							if not TargetConfig.CombatData.IgnoreAnimIds[aid] and not TargetConfig.CombatData.BlkIds[aid] then
+								hasAttackAnim = true
+								scheduleEnemy(c, trk)
+								break
+							end
+						end
+					end
+				end
+				if hasAttackAnim then
+					State.ThreatUntil[c] = os.clock() + 0.45
+				end
 			end
 		end
 		addConn(c:GetAttributeChangedSignal(TargetConfig.Attributes.Attacking):Connect(onAttackAttr))
@@ -992,7 +1077,6 @@ local function isRowCurrentRaceSkill(row, id, curRace)
 	if not row or not row:IsA("GuiObject") then return false end
 	if hasAny(id, TargetConfig.CombatData.NonSkillRowWords) then return false end
 
-	-- Gizli veya kilitli satirlari ele (oyun mevcut olmayan irk/silah skillerini gizler)
 	if row.Visible == false then return false end
 	if row:GetAttribute("Locked") == true or row:GetAttribute("Unlocked") == false then return false end
 
@@ -1027,7 +1111,6 @@ local function scanCombatButtonsAndSkills()
 		end
 	end
 
-	-- Mobil / HUD aktif yetenek butonlarindan da eksik varsa ekle (sadece gorunur olanlar)
 	local cab = resolvePath(PG, TargetConfig.Paths.TouchGuiPath)
 	if cab then
 		for _, btn in ipairs(cab:GetChildren()) do
@@ -1516,7 +1599,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (20Hz Hafif Döngü + 0ms Event Parry)
+-- SWEEP & COMBAT STEP (20Hz Hafif Döngü + Animasyon Zamanlı Blok/Parry)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -1553,33 +1636,32 @@ local function stepCombat()
 
 	getPingLead()
 
-	local bestC, bestD = nil, Config.DetectionRange
+	local now = os.clock()
+	local detRange = Config.DetectionRange
+	local meleeRange = Config.MeleeRange
+	local bestC, bestD = nil, detRange
+	local bestHp = math.huge
+	local isLowestHp = Config.TargetPriority == "LowestHP"
+
 	for i = 1, #State.NPCs do
 		local c = State.NPCs[i]
 		if c and c.Parent and c ~= lc and isAlive(c) then
 			local er = getRoot(c)
 			if er then
 				local d = (er.Position - lr.Position).Magnitude
-				if d <= Config.DetectionRange then
-					local atk = isEnemyAttackingState(c)
-					if atk then
-						if not State.ParriedUntil[c] or os.clock() >= State.ParriedUntil[c] then
-							engageGuardForEnemy(c, 0.28)
+				if d <= detRange then
+					if isLowestHp then
+						local r1 = State.NPCRefs[c]
+						local hp = (r1 and r1.Hum) and r1.Hum.Health or math.huge
+						if hp < bestHp then
+							bestHp = hp
+							bestC = c
+							bestD = d
 						end
-					elseif Config.AutoBlock and not Config.AutoParry and d <= Config.MeleeRange then
-						engageGuardForEnemy(c, 0.35)
-					end
-
-					local isBetter = false
-					if not bestC then
-						isBetter = true
-					elseif Config.TargetPriority == "LowestHP" then
-						local r1, r2 = State.NPCRefs[c], State.NPCRefs[bestC]
-						if r1 and r2 and r1.Hum and r2.Hum and r1.Hum.Health < r2.Hum.Health then isBetter = true end
 					elseif d < bestD then
-						isBetter = true
+						bestD = d
+						bestC = c
 					end
-					if isBetter then bestC, bestD = c, d end
 				end
 			end
 		end
@@ -1589,8 +1671,8 @@ local function stepCombat()
 		local bt = State.BlockTarget
 		local bRoot = getRoot(bt)
 		local bDist = bRoot and (bRoot.Position - lr.Position).Magnitude or math.huge
-		if not bt.Parent or not isAlive(bt) or (not isEnemyAttackingState(bt) and os.clock() >= State.BlkUntil)
-			or bDist > Config.DetectionRange or not (Config.AutoBlock or Config.AutoParry) then
+		if not bt.Parent or not isAlive(bt) or (not isEnemyAttackingState(bt) and now >= State.BlkUntil)
+			or bDist > detRange or not (Config.AutoBlock or Config.AutoParry) then
 			releaseBlock(bt)
 		end
 	end
@@ -1599,7 +1681,7 @@ local function stepCombat()
 		State.TargetName = bestC.Name
 		State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
 		local weapon = getHeldWeapon(Config.AutoEquipWeapon)
-		if weapon ~= nil and not isEnemyAttackingState(bestC) and bestD <= Config.MeleeRange then
+		if weapon ~= nil and not isEnemyAttackingState(bestC) and bestD <= meleeRange then
 			if Config.AutoHeavy then doHeavy() end
 			if Config.AutoLight then doLight() end
 		end
@@ -1609,7 +1691,6 @@ local function stepCombat()
 	end
 
 	if Config.AutoSkill and not State.Blocking and getHeldWeapon(Config.AutoEquipWeapon) ~= nil and #State.ActiveCombatIds > 0 then
-		local now = os.clock()
 		if now - State.LastSkill >= Config.SkillInterval then
 			local chosen = nil
 			if Config.SkillMode == "Single Selected" and Config.SelectedSkillId ~= "Cycle All" then
@@ -1716,7 +1797,6 @@ local function saveConfigPreset(rawName, silent)
 	end
 	ConfigSystem.Selected = name
 	ConfigSystem.Status = "Saved: " .. name
-	-- Sadece yeni profil olusturulduysa veya manuel kayit yapildiysa dropdown yenile (kasma onlenir)
 	if not silent or isNewProfile then
 		scanConfigs()
 		setElementValue(ConfigSystem.Dropdowns.SavedConfig, name)
@@ -1805,6 +1885,8 @@ end
 local function unloadHub()
 	if Config.AutoSave then pcall(saveConfigPreset, ConfigSystem.Selected, true) end
 	State.Running = false
+	LagOpt.Active = false
+	clearLagQueue()
 	pcall(function() RunService:Set3dRenderingEnabled(true) end)
 	applyDeepLagOptimization(false)
 	releaseBlock()
@@ -1899,13 +1981,13 @@ local function bindDropdown(tab, key, title, values, cb)
 end
 
 -- COMBAT TAB
-bindToggle(tCombat, "AutoParry", "Auto Parry (Anında)", "Düşman saldırısını algıladığı anda parry atar", function()
+bindToggle(tCombat, "AutoParry", "Auto Parry (Animasyon Anında)", "Düşman saldırı animasyonunda vuruş anı parry atar", function()
 	refreshTouchButtons()
 	if not Config.AutoParry and not Config.AutoBlock then releaseBlock() end
 end)
 bindDropdown(tCombat, "ParryMode", "Parry Timing Mode", TargetConfig.ParryModes)
-bindSlider(tCombat, "ParryLeadMs", "Timed Parry Lead (ms)", "Sadece Timed modunda erken basma süresi", 80, 350, 10)
-bindToggle(tCombat, "AutoBlock", "Auto Block", "Yakındaki saldırılarda otomatik blok tutar", function()
+bindSlider(tCombat, "ParryLeadMs", "Timed Parry Lead (ms)", "Timed modunda vuruştan önce blok/parry payı", 80, 350, 10)
+bindToggle(tCombat, "AutoBlock", "Auto Block (Animasyon Anında)", "Sadece düşman saldırı animasyonu vuracağı an blok tutar", function()
 	refreshTouchButtons()
 	if not Config.AutoBlock and not Config.AutoParry then releaseBlock() end
 end)
@@ -2116,18 +2198,19 @@ end
 
 -- FPS SAYACI (HAFİF)
 local fpsFrames, fpsLast = 0, os.clock()
-addConn(RunService.Heartbeat:Connect(function()
+addConn(RunService.Heartbeat:Connect(function(dt)
 	if not State.Running then return end
-	fpsFrames = fpsFrames + 1
+	fpsFrames += 1
 	local now = os.clock()
-	if now - fpsLast >= 1.0 then
-		State.FPS = math.floor(fpsFrames / (now - fpsLast) + 0.5)
+	local elapsed = now - fpsLast
+	if elapsed >= 1.0 then
+		State.FPS = math.floor(fpsFrames / elapsed + 0.5)
 		fpsFrames = 0
 		fpsLast = now
 	end
 end))
 
--- COMBAT DÖNGÜSÜ (0.05s = Kasmaz, Parry ise Event ile 0ms Anında!)
+-- COMBAT DÖNGÜSÜ (0.05s = Kasmaz, Blok/Parry Animasyon Zamanlamasıyla!)
 spawnLoop(function()
 	while State.Running do
 		stepCombat()
