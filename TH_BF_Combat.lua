@@ -84,14 +84,14 @@ local StyleFinishers = {
 
 local Config = {
 	Language = LangOptions[1], AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
-	WeaponType = "Melee", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 100,
+	WeaponType = "Melee", TargetType = "Players", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 100,
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
 	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, AutoMultiJump = true, DashHealthThreshold = 50,
 	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14,
 	SilentCamTurn = true, CamTurnDeadzone = 0.965,
 	DynamicCamLock = false, CamSmoothness = 0.22, CamLockOnlyInCombat = true,
 	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.60,
-	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.0,
+	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = true, HakiCheckInterval = 1.0,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
 	AutoLagOptimizer = true, LagOptimization = true, AutoSaveConfig = true, AutoLoadConfig = true,
@@ -309,7 +309,6 @@ local function detectAttackerOnDamage()
 		if d <= 75 then local score = d - (isPlr and 35 or 0); if score < bestScore then bestScore = score; bestM = model end end
 	end
 	for _, plr in ipairs(Players:GetPlayers()) do if plr ~= LP and plr.Character then check(plr.Character, true) end end
-	local enemies = Workspace:FindFirstChild("Enemies"); if enemies then for _, npc in ipairs(enemies:GetChildren()) do check(npc, false) end end
 	if bestM then markCombatThreat(bestM, 16, true) end
 	return bestM
 end
@@ -329,7 +328,7 @@ end
 local function applyAdvancedLagOptimizer(enabled)
 	if State.LagDescConn then pcall(function() State.LagDescConn:Disconnect() end); State.LagDescConn = nil end
 	if not enabled then if State.OriginalLighting then pcall(function() Lighting.GlobalShadows = State.OriginalLighting.GlobalShadows; Lighting.FogEnd = State.OriginalLighting.FogEnd end) end; return end
-	if not State.OriginalLighting then pcall(function() State.OriginalLighting = { GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd } end) end
+	if not State.OriginalLighting then pcall(function() Lighting.GlobalShadows = Lighting.GlobalShadows; Lighting.FogEnd = Lighting.FogEnd end) end
 	pcall(function()
 		Lighting.GlobalShadows = false; Lighting.FogEnd = 9e9
 		for _, eff in ipairs(Lighting:GetChildren()) do if eff:IsA("PostEffect") or eff:IsA("Atmosphere") or eff:IsA("Clouds") then eff.Enabled = false end end
@@ -464,7 +463,6 @@ local function doSmartGameDash(reason, threatModel)
 	local lc = LP and LP.Character; local lr = getRoot(lc); local hum = getHum(lc)
 	if not lr or not hum or hum.Health <= 0 or hum.Sit then return end
 	State.LastDash = now; State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
-	-- Karakter gövdesini zorla döndürmeden yalnızca dash sinyali gönder
 	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.Q, 0.06) end
 	local tg = PG and PG:FindFirstChild("TouchGui"); local db = tg and tg:FindFirstChild("Dash", true)
 	if db and db:IsA("GuiButton") then fireGuiSignal(db.Activated); fireGuiSignal(db.MouseButton1Click) end
@@ -571,7 +569,7 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	end
 end
 
--- SILENT NO-STOP HAKI / INSTINCT / V3 / V4 (DOES NOT INTERRUPT WALKING)
+-- SILENT NO-STOP HAKI / INSTINCT / V3 / V4
 local function isInstinctActive()
 	local char = LP and LP.Character; if not char then return false end
 	if char:GetAttribute("Observation") == true or char:GetAttribute("Ken") == true then return true end
@@ -606,17 +604,37 @@ local function findAwakeningTool(char)
 end
 
 local function isRaceV4Ready(char)
+	if not char then return false end
 	if findAwakeningTool(char) then return true end
+	local function normVal(v)
+		if type(v) ~= "number" then return 0 end
+		return (v > 1.05) and (v / 100) or v
+	end
 	local awk = char:FindFirstChild("RaceEnergy")
-	if awk and (awk:IsA("NumberValue") or awk:IsA("IntValue")) and awk.Value >= 0.99 then return true end
+	if awk and (awk:IsA("NumberValue") or awk:IsA("IntValue")) and normVal(awk.Value) >= 0.99 then return true end
 	local attrE = char:GetAttribute("RaceEnergy") or (LP and LP:GetAttribute("RaceEnergy"))
-	if type(attrE) == "number" and attrE >= 0.99 then return true end
-	local m = PG and PG:FindFirstChild("Main"); local bar = m and m:FindFirstChild("RaceEnergy", true)
-	if bar and bar:IsA("GuiObject") and bar.Size.X.Scale >= 0.98 then return true end
+	if normVal(attrE) >= 0.99 then return true end
+	local m = PG and PG:FindFirstChild("Main")
+	if m then
+		for _, obj in ipairs(m:GetDescendants()) do
+			if obj:IsA("GuiObject") then
+				local n = string.lower(obj.Name)
+				if string.find(n, "raceenergy", 1, true) or string.find(n, "v4", 1, true) or string.find(n, "awaken", 1, true) then
+					if obj.Size.X.Scale >= 0.98 then return true end
+					if obj.Parent and obj.Parent:IsA("GuiObject") and obj.Parent.AbsoluteSize.X > 10 and (obj.AbsoluteSize.X / obj.Parent.AbsoluteSize.X) >= 0.98 then return true end
+				end
+			end
+		end
+	end
 	return false
 end
 
 local function activateRaceV4(char, hum)
+	local commE = getCommE()
+	if commE then
+		pcall(function() commE:FireServer("RaceV4") end)
+		pcall(function() commE:FireServer("ActivateAbility") end)
+	end
 	local prevTool = char:FindFirstChildOfClass("Tool")
 	local t = findAwakeningTool(char)
 	if t then
@@ -633,16 +651,17 @@ local function activateRaceV4(char, hum)
 				end)
 			end
 		end)
-	elseif not UserInputService.TouchEnabled then
-		pressKey(SkillKeyCodes.Y, 0.10)
 	end
-	local tg = PG and PG:FindFirstChild("TouchGui")
-	if tg then
-		for _, btn in ipairs(tg:GetDescendants()) do
-			if btn:IsA("GuiButton") then
-				local bn = string.lower(btn.Name)
-				if string.find(bn, "v4") or string.find(bn, "race") then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
-				else for _, kw in ipairs(AwakeningKeywords) do if string.find(bn, kw, 1, true) then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click); break end end end
+	pressKey(SkillKeyCodes.Y, 0.12)
+	for _, rootGui in ipairs({ PG and PG:FindFirstChild("TouchGui"), PG and PG:FindFirstChild("Main") }) do
+		if rootGui then
+			for _, btn in ipairs(rootGui:GetDescendants()) do
+				if btn:IsA("GuiButton") and btn.Visible then
+					local bn = string.lower(btn.Name)
+					if string.find(bn, "v4", 1, true) or string.find(bn, "race", 1, true) or string.find(bn, "awaken", 1, true) then
+						fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
+					end
+				end
 			end
 		end
 	end
@@ -671,7 +690,7 @@ local function stepHakiRaceAndPvP()
 		State.LastV3 = now
 		if commE then pcall(function() commE:FireServer("ActivateAbility") end) end
 	end
-	if Config.AutoRaceV4 and (now - State.LastV4 >= 1.2) then
+	if Config.AutoRaceV4 and (now - State.LastV4 >= 0.55) then
 		local transformed = char:FindFirstChild("RaceTransformed") ~= nil or char:GetAttribute("RaceTransformed") == true
 		if not transformed and isRaceV4Ready(char) then State.LastV4 = now; activateRaceV4(char, hum) end
 	end
@@ -869,20 +888,21 @@ local HakiPara   = uiSafe(function() return TabHaki:Paragraph({ Title = "Haki & 
 Controls.ComboPreview = uiSafe(function() return TabCombo:Paragraph({ Title = "Active Smart Combo", Desc = "" }) end)
 
 uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable All PvP Essentials", Callback = function()
-	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true; Config.SilentAim = true; Config.SilentCamTurn = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true
-	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "SilentCamTurn", "AutoCombo", "AutoSmartDash", "AutoMultiJump" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
-	scheduleAutoSave(); WindUI:Notify({ Title = "PvP Mode", Content = "All PvP essentials enabled!", Duration = 2.5 })
+	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true; Config.SilentAim = true; Config.SilentCamTurn = true; Config.AutoCombo = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true; Config.AutoRaceV4 = true; Config.TargetType = "Players"
+	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "SilentCamTurn", "AutoCombo", "AutoSmartDash", "AutoMultiJump", "AutoRaceV4" }) do if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end end
+	if Controls.TargetType and Controls.TargetType.Select then pcall(function() Controls.TargetType:Select("Players") end) end
+	scheduleAutoSave(); WindUI:Notify({ Title = "PvP Mode", Content = "Players PvP + Auto V4 enabled!", Duration = 2.5 })
 end }) end)
 Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end }) end)
 Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil; State.LockedCamTarget = nil end; scheduleAutoSave() end }) end)
 Controls.AutoAttack = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Attack (Real Anim M1)", Value = Config.AutoAttack, Callback = function(v) Config.AutoAttack = v; scheduleAutoSave() end }) end)
-Controls.KillAura = uiSafe(function() return TabCombat:Toggle({ Title = "Kill Aura (360° NPC & Player)", Value = Config.KillAura, Callback = function(v) Config.KillAura = v; scheduleAutoSave() end }) end)
-Controls.PrioritizePlayers = uiSafe(function() return TabCombat:Toggle({ Title = "Prioritize Players Over NPCs", Value = Config.PrioritizePlayers, Callback = function(v) Config.PrioritizePlayers = v; scheduleAutoSave() end }) end)
+Controls.KillAura = uiSafe(function() return TabCombat:Toggle({ Title = "Kill Aura (360° Players)", Value = Config.KillAura, Callback = function(v) Config.KillAura = v; scheduleAutoSave() end }) end)
+Controls.PrioritizePlayers = uiSafe(function() return TabCombat:Toggle({ Title = "Prioritize Players", Value = Config.PrioritizePlayers, Callback = function(v) Config.PrioritizePlayers = v; scheduleAutoSave() end }) end)
 Controls.AutoFlashStepBehind = uiSafe(function() return TabCombat:Toggle({ Title = "Silent Flash Step Behind (R)", Value = Config.AutoFlashStepBehind, Callback = function(v) Config.AutoFlashStepBehind = v; scheduleAutoSave() end }) end)
 Controls.FlashStepDist = uiSafe(function() return TabCombat:Slider({ Title = "Flash Step Distance", Value = { Min = 2, Max = 10, Default = Config.FlashStepDist }, Step = 0.5, Callback = function(v) Config.FlashStepDist = v; scheduleAutoSave() end }) end)
 Controls.AutoPunishFrozen = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Punish Frozen", Value = Config.AutoPunishFrozen, Callback = function(v) Config.AutoPunishFrozen = v; scheduleAutoSave() end }) end)
 Controls.WeaponType = uiSafe(function() return TabCombat:Dropdown({ Title = "Weapon Type", Values = { "Melee", "Blox Fruit", "Gun", "All" }, Value = Config.WeaponType, Callback = function(v) Config.WeaponType = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.TargetType = uiSafe(function() return TabCombat:Dropdown({ Title = "Target Type", Values = { "Players", "NPCs", "Both" }, Value = Config.TargetType, Callback = function(v) Config.TargetType = unpackDropVal(v); scheduleAutoSave() end }) end)
+Controls.TargetType = uiSafe(function() return TabCombat:Dropdown({ Title = "Target Type", Values = { "Players", "Both", "NPCs" }, Value = Config.TargetType, Callback = function(v) Config.TargetType = unpackDropVal(v); scheduleAutoSave() end }) end)
 Controls.TargetPriority = uiSafe(function() return TabCombat:Dropdown({ Title = "Target Priority", Values = { "Closest", "LowestHP" }, Value = Config.TargetPriority, Callback = function(v) Config.TargetPriority = unpackDropVal(v); scheduleAutoSave() end }) end)
 Controls.AttackRange = uiSafe(function() return TabCombat:Slider({ Title = "360° Target Range", Value = { Min = 15, Max = 140, Default = Config.AttackRange }, Step = 5, Callback = function(v) Config.AttackRange = v; scheduleAutoSave() end }) end)
 Controls.AutoSmartDash = uiSafe(function() return TabCombat:Toggle({ Title = "Always Smart Auto Dash", Value = Config.AutoSmartDash, Callback = function(v) Config.AutoSmartDash = v; scheduleAutoSave() end }) end)
@@ -923,7 +943,7 @@ Controls.AutoInstinct = uiSafe(function() return TabHaki:Toggle({ Title = "Auto 
 Controls.SmartKenTrick = uiSafe(function() return TabHaki:Toggle({ Title = "Smart Ken Trick", Value = Config.SmartKenTrick, Callback = function(v) Config.SmartKenTrick = v; scheduleAutoSave() end }) end)
 Controls.HideInstinctUI = uiSafe(function() return TabHaki:Toggle({ Title = "Hide Instinct UI & Blur", Value = Config.HideInstinctUI, Callback = function(v) Config.HideInstinctUI = v; if v then applyHideInstinctUI() end; scheduleAutoSave() end }) end)
 Controls.AutoRaceV3 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V3 (No-Stop Silent)", Value = Config.AutoRaceV3, Callback = function(v) Config.AutoRaceV3 = v; scheduleAutoSave() end }) end)
-Controls.AutoRaceV4 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V4 (No-Stop Real)", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v; scheduleAutoSave() end }) end)
+Controls.AutoRaceV4 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V4 (Auto On Full)", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v; scheduleAutoSave() end }) end)
 Controls.HakiCheckInterval = uiSafe(function() return TabHaki:Slider({ Title = "Haki/Race Check (s)", Value = { Min = 0.4, Max = 5.0, Default = Config.HakiCheckInterval }, Step = 0.1, Callback = function(v) Config.HakiCheckInterval = v; scheduleAutoSave() end }) end)
 
 Controls.PauseInSafeZone = uiSafe(function() return TabSafe:Toggle({ Title = "Auto Pause In SafeZone", Value = Config.PauseInSafeZone, Callback = function(v) Config.PauseInSafeZone = v; scheduleAutoSave() end }) end)
