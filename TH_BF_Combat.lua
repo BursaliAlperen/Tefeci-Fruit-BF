@@ -1,9 +1,10 @@
 -- TF HUB | BLOX FRUITS COMBAT V.2
--- Mobile-First Rebuild • Zero M1 Lock • Ice Water-Walk Safe • Real Implementations Only
+-- Zero M1/Button Lock • Multi-Touch Safe • Busy Guard • Ice Water-Walk Safe • Built-in Logs Tab
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
+local LogService = game:GetService("LogService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -24,7 +25,7 @@ if type(env[HUB_TAG]) == "function" then
 	pcall(env[HUB_TAG])
 end
 
--- Executor API koruması (sahte yedek fonksiyon yok)
+-- Gerçek executor hook API kontrolü (sahte fallback yok)
 local hasHookMeta = type(env.hookmetamethod) == "function"
 local hasNewCClosure = type(env.newcclosure) == "function"
 local hasCheckCaller = type(env.checkcaller) == "function"
@@ -46,40 +47,38 @@ local V3Keywords = {
 }
 
 local FruitOpeners = {
-	ice = { { "V", 0.34 }, { "C", 0.28 }, { "Z", 0.24 } },
-	dough = { { "V", 0.34 }, { "X", 0.28 }, { "C", 0.26 } },
-	kitsune = { { "C", 0.26 }, { "X", 0.26 }, { "Z", 0.24 } },
-	portal = { { "Z", 0.28 }, { "X", 0.24 } },
-	rumble = { { "X", 0.30 }, { "V", 0.34 }, { "C", 0.26 }, { "Z", 0.24 } },
-	leopard = { { "Z", 0.25 }, { "X", 0.25 }, { "C", 0.25 } },
-	["t-rex"] = { { "Z", 0.26 }, { "C", 0.28 }, { "X", 0.25 } },
-	light = { { "V", 0.32 }, { "X", 0.26 }, { "C", 0.25 }, { "Z", 0.24 } },
-	magma = { { "V", 0.32 }, { "Z", 0.26 }, { "C", 0.26 } },
-	venom = { { "C", 0.28 }, { "X", 0.26 }, { "Z", 0.24 } },
-	spirit = { { "V", 0.32 }, { "C", 0.28 }, { "X", 0.25 } },
-	control = { { "Z", 0.25 }, { "C", 0.28 }, { "X", 0.26 } },
-	dragon = { { "Z", 0.28 }, { "X", 0.30 }, { "C", 0.32 } },
-	buddha = { { "Z", 0.28 } },
+	ice = { { "V", 0.40 }, { "C", 0.35 }, { "Z", 0.32 } },
+	dough = { { "V", 0.42 }, { "X", 0.35 }, { "C", 0.35 } },
+	kitsune = { { "C", 0.34 }, { "X", 0.34 }, { "Z", 0.32 } },
+	portal = { { "Z", 0.35 }, { "X", 0.32 } },
+	rumble = { { "X", 0.36 }, { "V", 0.42 }, { "C", 0.34 }, { "Z", 0.32 } },
+	leopard = { { "Z", 0.32 }, { "X", 0.32 }, { "C", 0.32 } },
+	["t-rex"] = { { "Z", 0.34 }, { "C", 0.36 }, { "X", 0.32 } },
+	light = { { "V", 0.38 }, { "X", 0.34 }, { "C", 0.32 }, { "Z", 0.32 } },
+	magma = { { "V", 0.38 }, { "Z", 0.34 }, { "C", 0.34 } },
+	venom = { { "C", 0.36 }, { "X", 0.34 }, { "Z", 0.32 } },
+	spirit = { { "V", 0.38 }, { "C", 0.35 }, { "X", 0.32 } },
+	control = { { "Z", 0.32 }, { "C", 0.35 }, { "X", 0.34 } },
+	dragon = { { "Z", 0.35 }, { "X", 0.38 }, { "C", 0.40 } },
+	buddha = { { "Z", 0.35 } },
 }
 local SwordCombos = {
-	["cursed dual katana"] = { { "Z", 0.26 }, { "X", 0.28 } }, cdk = { { "Z", 0.26 }, { "X", 0.28 } },
-	["shark anchor"] = { { "Z", 0.26 }, { "X", 0.30 } }, ["spikey trident"] = { { "X", 0.26 }, { "Z", 0.28 } },
-	yama = { { "X", 0.25 }, { "Z", 0.25 } }, tushita = { { "Z", 0.25 }, { "X", 0.26 } },
-	["gravity cane"] = { { "Z", 0.26 }, { "X", 0.25 } }, ["fox lamp"] = { { "Z", 0.25 }, { "X", 0.26 } },
-	["dark blade"] = { { "Z", 0.25 }, { "X", 0.26 } }, saber = { { "Z", 0.25 }, { "X", 0.25 } },
+	["cursed dual katana"] = { { "Z", 0.34 }, { "X", 0.36 } }, cdk = { { "Z", 0.34 }, { "X", 0.36 } },
+	["shark anchor"] = { { "Z", 0.34 }, { "X", 0.38 } }, ["spikey trident"] = { { "X", 0.34 }, { "Z", 0.36 } },
+	yama = { { "X", 0.32 }, { "Z", 0.32 } }, tushita = { { "Z", 0.32 }, { "X", 0.34 } },
+	["gravity cane"] = { { "Z", 0.34 }, { "X", 0.32 } }, ["fox lamp"] = { { "Z", 0.32 }, { "X", 0.34 } },
+	["dark blade"] = { { "Z", 0.32 }, { "X", 0.34 } }, saber = { { "Z", 0.32 }, { "X", 0.32 } },
 }
 local StyleFinishers = {
-	godhuman = { { "Z", 0.26 }, { "C", 0.28 }, { "X", 0.26 } },
-	sanguine = { { "Z", 0.26 }, { "C", 0.26 }, { "X", 0.25 } },
-	["dragon talon"] = { { "X", 0.26 }, { "Z", 0.26 }, { "C", 0.30 } },
-	["electric claw"] = { { "C", 0.26 }, { "Z", 0.25 }, { "X", 0.26 } },
-	["sharkman karate"] = { { "Z", 0.25 }, { "X", 0.26 }, { "C", 0.28 } },
-	superhuman = { { "Z", 0.25 }, { "C", 0.26 }, { "X", 0.25 } },
+	godhuman = { { "Z", 0.34 }, { "C", 0.36 }, { "X", 0.34 } },
+	sanguine = { { "Z", 0.34 }, { "C", 0.34 }, { "X", 0.32 } },
+	["dragon talon"] = { { "X", 0.34 }, { "Z", 0.34 }, { "C", 0.38 } },
+	["electric claw"] = { { "C", 0.34 }, { "Z", 0.32 }, { "X", 0.34 } },
+	["sharkman karate"] = { { "Z", 0.32 }, { "X", 0.34 }, { "C", 0.36 } },
+	superhuman = { { "Z", 0.32 }, { "C", 0.34 }, { "X", 0.32 } },
 }
 
--- Güvenli varsayılanlar: Silent Aim ve otomatik hareketler başlangıçta KAPALI
 local Config = {
-	-- Combat
 	NoM1 = false,
 	AutoAttack = false,
 	AutoCombo = false,
@@ -87,7 +86,7 @@ local Config = {
 	AutoSkill = false,
 	SkillMode = "Cycle All",
 	SelectedSkillKey = "Z",
-	SkillInterval = 0.50,
+	SkillInterval = 0.55,
 	WeaponType = "Blox Fruit",
 	TargetType = "Both",
 	PrioritizePlayers = true,
@@ -97,7 +96,6 @@ local Config = {
 	SmartRivalLock = true,
 	ComboData = "[]",
 
-	-- Aim
 	SilentAim = false,
 	SilentAimPrediction = 0.14,
 	DynamicCamLock = false,
@@ -106,7 +104,6 @@ local Config = {
 	HitboxExpander = false,
 	HitboxSize = 12,
 
-	-- Movement (Ice / su yürüyüşüyle çakışmaması için varsayılan KAPALI)
 	AutoSmartDash = false,
 	AutoCriticalEscape = false,
 	CriticalHPPercent = 25,
@@ -116,7 +113,6 @@ local Config = {
 	AutoFlashStepBehind = false,
 	FlashStepDist = 4.5,
 
-	-- Defense
 	AutoEnablePvP = false,
 	AutoBusoHaki = false,
 	AutoInstinct = false,
@@ -131,7 +127,6 @@ local Config = {
 	SkipAllies = true,
 	SkipFriends = false,
 
-	-- Player
 	TargetHighlight = true,
 	PlayerESP = false,
 	ESPShowAllies = true,
@@ -139,12 +134,10 @@ local Config = {
 	NpcESP = false,
 	AntiAFK = true,
 
-	-- Settings
 	MobileNoKeySteal = true,
 	UserInputPriority = true,
 	LagOptimization = false,
 	AutoSaveConfig = false,
-	AutoLoadConfig = false,
 }
 
 local SkillKeys = { "Z", "X", "C", "V", "F" }
@@ -227,8 +220,11 @@ local State = {
 	SavedEffects = setmetatable({}, { __mode = "k" }),
 	CfgFolder = "TFHub_BF_Configs",
 	SelectedCfg = "Default",
-	CfgList = { "Default" },
 	CfgMemory = {},
+	Logs = {},
+	ErrCount = 0,
+	LogsTabBtn = nil,
+	LogBox = nil,
 	MainGui = nil,
 	StatusLabel = nil,
 	AimStatusLabel = nil,
@@ -237,7 +233,43 @@ local State = {
 env._TFHub_Hooks.ActiveState = State
 local Controls = {}
 
--- YARDIMCI FONKSİYONLAR
+-- DAHİLİ LOG SİSTEMİ (KONSOLSUZ HATA GÖSTERGESİ + COPY LOGS)
+local function refreshLogUI()
+	if State.LogBox then
+		State.LogBox.Text = (#State.Logs > 0) and table.concat(State.Logs, "\n") or "Henüz log kaydı yok."
+	end
+	if State.LogsTabBtn then
+		State.LogsTabBtn.Text = (State.ErrCount > 0) and ("LOGS (" .. State.ErrCount .. ")") or "LOGS"
+	end
+end
+
+local function addLog(level, msg)
+	local lvl = tostring(level or "INFO")
+	local line = string.format("[%s] [%s] %s", os.date("%H:%M:%S"), lvl, tostring(msg))
+	if lvl == "ERR" then State.ErrCount = State.ErrCount + 1 end
+	table.insert(State.Logs, line)
+	if #State.Logs > 80 then
+		table.remove(State.Logs, 1)
+	end
+	pcall(refreshLogUI)
+end
+
+local function copyLogsToClipboard()
+	local text = (#State.Logs > 0) and table.concat(State.Logs, "\n") or "No logs recorded."
+	local clip = (type(setclipboard) == "function" and setclipboard)
+		or (type(toclipboard) == "function" and toclipboard)
+		or (syn and type(syn.write_clipboard) == "function" and syn.write_clipboard)
+		or (Clipboard and type(Clipboard.set) == "function" and Clipboard.set)
+	if clip then
+		local ok = pcall(clip, text)
+		if ok then
+			addLog("INFO", "Loglar panoya kopyalandı!")
+			return true, "COPIED!"
+		end
+	end
+	return false, "NO CLIPBOARD API"
+end
+
 local function addConn(c)
 	if c and State.Running then table.insert(State.Conns, c)
 	elseif c then pcall(function() c:Disconnect() end) end
@@ -246,10 +278,27 @@ end
 
 local function spawnLoop(fn)
 	if not State.Running then return nil end
-	local th = task.spawn(function() pcall(fn) end)
+	local th = task.spawn(function()
+		local ok, err = pcall(fn)
+		if not ok and err then
+			addLog("ERR", tostring(err))
+		end
+	end)
 	table.insert(State.Threads, th)
 	return th
 end
+
+-- Roblox MessageOut hatalarını/uyarılarını doğrudan LOGS sekmesine aktar
+pcall(function()
+	addConn(LogService.MessageOut:Connect(function(msg, msgType)
+		if not State.Running then return end
+		if msgType == Enum.MessageType.MessageError then
+			addLog("ERR", msg)
+		elseif msgType == Enum.MessageType.MessageWarning then
+			addLog("WARN", msg)
+		end
+	end))
+end)
 
 local function getRoot(c)
 	return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") or c.PrimaryPart) or nil
@@ -271,6 +320,17 @@ local function isTradingOrSitting(c)
 	return h ~= nil and (h.Sit == true or h.SeatPart ~= nil)
 end
 
+local function isCharBusy(char)
+	if not char then return true end
+	if char:GetAttribute("Busy") == true or char:GetAttribute("UsingSkill") == true or char:GetAttribute("Stun") == true then
+		return true
+	end
+	if char:FindFirstChild("Busy") or char:FindFirstChild("UsingSkill") then
+		return true
+	end
+	return false
+end
+
 local function isTouchMode()
 	if not Config.MobileNoKeySteal then return false end
 	if PG and PG:FindFirstChild("TouchGui") ~= nil then return true end
@@ -278,31 +338,24 @@ local function isTouchMode()
 	return false
 end
 
--- ICE FRUIT / SU YÜRÜYÜŞÜ VE YÜZME KORUMASI
 local function isSwimmingOrWaterSkating(char, hum, root)
 	if not char or not hum or not root then return false end
 	if hum:GetState() == Enum.HumanoidStateType.Swimming then return true end
 	if hum.FloorMaterial == Enum.Material.Water then return true end
-	-- Ice meyvesiyle su üstünde kayarken veya su yüzeyine yakınken müdahale etme
 	local rp = RaycastParams.new()
 	rp.FilterType = Enum.RaycastFilterType.Exclude
 	rp.FilterDescendantsInstances = { char }
 	local hit = Workspace:Raycast(root.Position, Vector3.new(0, -10, 0), rp)
-	if hit and hit.Material == Enum.Material.Water then
-		return true
-	end
-	if hit and hit.Instance and string.find(string.lower(hit.Instance.Name), "ice") then
-		return true
-	end
+	if hit and hit.Material == Enum.Material.Water then return true end
+	if hit and hit.Instance and string.find(string.lower(hit.Instance.Name), "ice") then return true end
 	return false
 end
 
--- MANUEL M1 VE MOBİL DOKUNMA ÖNCELİĞİ (HİÇBİR ZAMAN SİNK ETMEZ)
 addConn(UserInputService.InputBegan:Connect(function(input)
 	if not State.Running or State.ScriptCasting or not Config.UserInputPriority then return end
 	local ut = input.UserInputType
 	if ut == Enum.UserInputType.Touch or ut == Enum.UserInputType.MouseButton1 or ut == Enum.UserInputType.Keyboard then
-		State.UserBusyUntil = tick() + 0.40
+		State.UserBusyUntil = tick() + 0.50
 	end
 end))
 
@@ -409,8 +462,7 @@ local function hookSafeZoneFolder()
 	local wo = Workspace:FindFirstChild("_WorldOrigin")
 	local sz = (wo and wo:FindFirstChild("SafeZones")) or Workspace:FindFirstChild("SafeZones")
 	if not sz then return end
-	State.SafeZoneHooked = true
-	table.clear(State.SafeZoneParts)
+	State.SafeZoneHooked = true; table.clear(State.SafeZoneParts)
 	for _, item in ipairs(sz:GetDescendants()) do if item:IsA("BasePart") then State.SafeZoneParts[item] = true end end
 	addConn(sz.DescendantAdded:Connect(function(i) if i:IsA("BasePart") then State.SafeZoneParts[i] = true end end))
 	addConn(sz.DescendantRemoving:Connect(function(i) State.SafeZoneParts[i] = nil end))
@@ -475,7 +527,6 @@ local function updatePlayerZoneAndPvPState()
 			if not State.PvpDisabledGui or not State.PvpDisabledGui.Parent then State.PvpDisabledGui = m:FindFirstChild("PvpDisabled", true) end
 		end
 	end
-
 	local rawSafe = false
 	if State.SafeZoneGui and State.SafeZoneGui.Parent and isGuiActuallyVisible(State.SafeZoneGui) then
 		if State.SafeZoneGui:IsA("TextLabel") then
@@ -626,7 +677,7 @@ local function applyAdvancedLagOptimizer(enabled)
 	end))
 end
 
--- SILENT AIM (YALNIZCA KULLANICI AÇTIĞINDA VE EXECUTOR DESTEKLİYORSA KURULUR)
+-- SILENT AIM
 local function isTargetStunnedOrFrozen(model)
 	if not model or not model.Parent then return false end
 	local r = getRoot(model); local h = getHum(model); if not r or not h then return false end
@@ -659,9 +710,11 @@ end
 local function installSilentAimHooks()
 	if not HooksSupported then
 		State.SilentAimStatus = "UNSUPPORTED (No Executor Hook API)"
+		addLog("WARN", "Silent Aim desteklenmiyor: hookmetamethod / API eksik.")
 		return false
 	end
-	if not State.MouseHooked and not env._TFHub_Hooks.Index and LP then
+
+	if not isTouchMode() and not State.MouseHooked and not env._TFHub_Hooks.Index and LP then
 		local okM, mouse = pcall(function() return LP:GetMouse() end)
 		if okM and mouse then
 			local oldIndex
@@ -696,6 +749,8 @@ local function installSilentAimHooks()
 			end)
 			if okH and type(fn) == "function" then
 				oldIndex = fn; env._TFHub_Hooks.Index = true; State.MouseHooked = true
+			else
+				addLog("ERR", "Mouse __index hook başarısız: " .. tostring(fn))
 			end
 		end
 	end
@@ -736,11 +791,14 @@ local function installSilentAimHooks()
 		end)
 		if okH and type(fn) == "function" then
 			oldNamecall = fn; env._TFHub_Hooks.Namecall = true; State.NamecallHooked = true
+		else
+			addLog("ERR", "Remote __namecall hook başarısız: " .. tostring(fn))
 		end
 	end
 
 	if State.MouseHooked or State.NamecallHooked then
-		State.SilentAimStatus = "ACTIVE (Combat Remotes)"
+		State.SilentAimStatus = isTouchMode() and "ACTIVE (Remote Only - Mobile)" or "ACTIVE (Mouse + Remote)"
+		addLog("INFO", "Silent Aim aktif: " .. State.SilentAimStatus)
 		return true
 	end
 	State.SilentAimStatus = "HOOK FAILED"
@@ -764,7 +822,7 @@ local function setupDynamicCamLock()
 	end)
 end
 
--- HAREKET SİSTEMİ (ICE WATER-WALKING KORUMALI)
+-- HAREKET SİSTEMİ
 local function isCharMovable(lc, lr, hum)
 	if not lc or not lr or not hum then return false end
 	if hum.Health <= 0 or hum.Sit or lr.Anchored or hum:GetState() == Enum.HumanoidStateType.Dead then return false end
@@ -895,7 +953,7 @@ local function applyHitboxExpander(targets)
 	end
 end
 
--- WEAPON & COMBO SİSTEMİ
+-- WEAPON & COMBO
 local FruitNames = { "fruit", "meyve", "ice", "buz", "dough", "hamur", "kitsune", "portal", "rumble", "leopard", "t-rex", "light", "magma", "venom", "spirit", "control", "dragon", "ejderha", "buddha", "yeti", "gas", "flame", "quake", "shadow", "mammoth", "blizzard", "sound", "phoenix", "spider", "love", "sand", "dark", "rubber", "diamond", "barrier", "ghost" }
 local function matchWeaponTool(tool, forceType)
 	if not tool or not tool:IsA("Tool") then return false end
@@ -944,7 +1002,7 @@ local function validateComboSteps(steps)
 		if type(s) == "table" and validTools[s.Tool] and type(s.Key) == "string" then
 			local k = string.upper(s.Key)
 			if SkillKeyCodes[k] then
-				table.insert(clean, { Tool = s.Tool, Key = k, Delay = math.clamp(tonumber(s.Delay) or 0.26, 0.1, 3.0) })
+				table.insert(clean, { Tool = s.Tool, Key = k, Delay = math.clamp(tonumber(s.Delay) or 0.34, 0.25, 3.0) })
 			end
 		end
 	end
@@ -964,9 +1022,9 @@ end
 local function generateBestComboForLoadout()
 	local fn, sn, mn = detectEquippedLoadout()
 	local fL, sL, mL = string.lower(tostring(fn or "")), string.lower(tostring(sn or "")), string.lower(tostring(mn or ""))
-	local fSeq = { { "V", 0.30 }, { "C", 0.28 }, { "Z", 0.25 } }
-	local sSeq = { { "Z", 0.26 }, { "X", 0.28 } }
-	local mSeq = { { "Z", 0.26 }, { "C", 0.28 }, { "X", 0.26 } }
+	local fSeq = { { "V", 0.38 }, { "C", 0.34 }, { "Z", 0.32 } }
+	local sSeq = { { "Z", 0.34 }, { "X", 0.36 } }
+	local mSeq = { { "Z", 0.34 }, { "C", 0.36 }, { "X", 0.34 } }
 	for k, seq in pairs(FruitOpeners) do if string.find(fL, k, 1, true) then fSeq = seq; break end end
 	for k, seq in pairs(SwordCombos) do if string.find(sL, k, 1, true) then sSeq = seq; break end end
 	for k, seq in pairs(StyleFinishers) do if string.find(mL, k, 1, true) then mSeq = seq; break end end
@@ -975,7 +1033,7 @@ local function generateBestComboForLoadout()
 	if sn then for _, s in ipairs(sSeq) do table.insert(steps, { Tool = "Sword", Key = s[1], Delay = s[2] }) end; table.insert(ld, sn) end
 	if mn then for _, s in ipairs(mSeq) do table.insert(steps, { Tool = "Melee", Key = s[1], Delay = s[2] }) end; table.insert(ld, mn) end
 	if #steps == 0 then
-		steps = { { Tool = "Blox Fruit", Key = "Z", Delay = 0.26 }, { Tool = "Blox Fruit", Key = "X", Delay = 0.26 }, { Tool = "Blox Fruit", Key = "C", Delay = 0.28 } }
+		steps = { { Tool = "Blox Fruit", Key = "Z", Delay = 0.34 }, { Tool = "Blox Fruit", Key = "X", Delay = 0.34 }, { Tool = "Blox Fruit", Key = "C", Delay = 0.36 } }
 		table.insert(ld, "Default Fruit")
 	end
 	State.ComboSteps = steps; State.ComboStepIdx = 1; State.DetectedLoadout = table.concat(ld, " + ")
@@ -986,6 +1044,7 @@ local function equipSelectedWeapon(forceType)
 	if tick() < State.UserBusyUntil then return nil end
 	local char = LP and LP.Character; local hum = getHum(char); if not char or not hum or hum.Health <= 0 then return nil end
 	for _, ch in ipairs(char:GetChildren()) do if ch:IsA("Tool") and matchWeaponTool(ch, forceType) then return ch end end
+	if isCharBusy(char) then return nil end
 	local bp = LP:FindFirstChildOfClass("Backpack")
 	if bp then
 		for _, ch in ipairs(bp:GetChildren()) do
@@ -1039,14 +1098,15 @@ local function isSkillReady(keyStr, toolType)
 	return not (cd and cd.Parent and cd.Visible and (cd.Size.Y.Scale > 0.02 or cd.Size.X.Scale > 0.02))
 end
 
--- AUTO M1 (SADECE tool:Activate() KULLANIR, MOBİL M1'İ ASLA KİLİTLEMEZ)
 local function performAutoM1(targetChar, forceToolType)
 	if Config.NoM1 or tick() < State.UserBusyUntil then return end
-	if tick() < State.DeadLockUntil or not isAlive(LP and LP.Character) or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return end
+	local lc = LP and LP.Character
+	if tick() < State.DeadLockUntil or not isAlive(lc) or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return end
+	if isCharBusy(lc) then return end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return end
 	local now = tick()
-	if now - State.LastSkillCast < 0.16 or now - State.LastAttack < 0.30 then return end
+	if now - State.LastSkillCast < 0.25 or now - State.LastAttack < 0.34 then return end
 	local tool = equipSelectedWeapon(forceToolType or Config.WeaponType)
 	if not tool then return end
 	State.LastAttack = now
@@ -1076,7 +1136,7 @@ local function castSkillNow(keyStr, kc, toolType)
 	if sentKey or sentBtn then
 		local tKey = tostring(toolType or Config.WeaponType)
 		State.SkillCooldowns[tKey] = State.SkillCooldowns[tKey] or {}
-		State.SkillCooldowns[tKey][keyStr] = tick() + 0.35
+		State.SkillCooldowns[tKey][keyStr] = tick() + 0.40
 		return true
 	end
 	return false
@@ -1084,14 +1144,16 @@ end
 
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	if not State.Running or tick() < State.DeadLockUntil or tick() < State.UserBusyUntil then return false end
-	if not isAlive(LP and LP.Character) or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return false end
+	local lc = LP and LP.Character
+	if not isAlive(lc) or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) then return false end
+	if isCharBusy(lc) then return false end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return false end
 
 	local keyStr = string.upper(tostring(keyName or "Z"))
 	local kc = SkillKeyCodes[keyStr]; if not kc then return false end
 
-	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+	local curTool = lc:FindFirstChildOfClass("Tool")
 	if curTool and matchWeaponTool(curTool, forceToolType) then
 		if castSkillNow(keyStr, kc, forceToolType) then
 			State.LastSkillCast = tick(); markCombatThreat(targetChar, 14, true); return true
@@ -1100,13 +1162,14 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	else
 		equipSelectedWeapon(forceToolType)
 		task.spawn(function()
-			local deadline = tick() + 0.18; local equipped = false
+			local deadline = tick() + 0.22; local equipped = false
 			while State.Running and tick() < deadline do
-				local t = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+				if isCharBusy(lc) then return end
+				local t = lc and lc:FindFirstChildOfClass("Tool")
 				if t and matchWeaponTool(t, forceToolType) then equipped = true; break end
 				RunService.Heartbeat:Wait()
 			end
-			if equipped and State.Running and tick() >= State.DeadLockUntil and tick() >= State.UserBusyUntil and isAlive(targetChar) and not (Config.PauseInSafeZone and State.InSafeZone) then
+			if equipped and State.Running and not isCharBusy(lc) and tick() >= State.DeadLockUntil and tick() >= State.UserBusyUntil and isAlive(targetChar) and not (Config.PauseInSafeZone and State.InSafeZone) then
 				if castSkillNow(keyStr, kc, forceToolType) then
 					State.LastSkillCast = tick(); markCombatThreat(targetChar, 14, true)
 				end
@@ -1330,15 +1393,16 @@ local function updateESP()
 	for m in pairs(State.ESPObjects) do if not seen[m] or not m.Parent then removeESP(m) end end
 end
 
--- CONFIG SAVE / LOAD (GÜVENLİ)
+-- CONFIG SAVE / LOAD
 local function ensureCfgFolder() if type(makefolder) == "function" then pcall(function() if type(isfolder) ~= "function" or not isfolder(State.CfgFolder) then makefolder(State.CfgFolder) end end) end end
 local function saveConfig(name)
 	ensureCfgFolder()
 	Config.ComboData = HttpService:JSONEncode(validateComboSteps(State.ComboSteps))
 	local okJ, js = pcall(function() return HttpService:JSONEncode(Config) end)
-	if not okJ then return false end
+	if not okJ then addLog("ERR", "Config JSON encode hatası"); return false end
 	State.CfgMemory[name] = js
 	if type(writefile) == "function" then pcall(function() writefile(State.CfgFolder .. "/" .. name .. ".json", js) end) end
+	addLog("INFO", "Config kaydedildi: " .. name)
 	return true
 end
 local function loadConfig(name)
@@ -1346,10 +1410,9 @@ local function loadConfig(name)
 	if not raw and type(readfile) == "function" and type(isfile) == "function" and isfile(State.CfgFolder .. "/" .. name .. ".json") then
 		local ok, t = pcall(readfile, State.CfgFolder .. "/" .. name .. ".json"); if ok then raw = t end
 	end
-	if not raw then return false end
-	local okJ, dec = pcall(function() return HttpService:JSONDecode(raw) end); if not okJ or type(dec) ~= "table" then return false end
+	if not raw then addLog("WARN", "Config bulunamadı: " .. name); return false end
+	local okJ, dec = pcall(function() return HttpService:JSONDecode(raw) end); if not okJ or type(dec) ~= "table" then addLog("ERR", "Bozuk config JSON"); return false end
 	State.IsLoading = true
-	-- Güvenli olmayan ayarları otomatik açma
 	dec.SilentAim = false
 	for k, v in pairs(dec) do
 		if Config[k] ~= nil and type(Config[k]) == type(v) then
@@ -1362,10 +1425,10 @@ local function loadConfig(name)
 	State.IsLoading = false
 	applyAdvancedLagOptimizer(Config.LagOptimization)
 	updateESP()
+	addLog("INFO", "Config yüklendi: " .. name)
 	return true
 end
 
--- UNLOAD
 local function unloadHub()
 	State.Running = false
 	env._TFHub_Hooks.ActiveState = nil
@@ -1382,9 +1445,7 @@ local function unloadHub()
 end
 env[HUB_TAG] = unloadHub
 
--- ============================================================================
--- 8. MOBILE-FIRST DARK + RED ACCENT UI: "TF HUB | BLOX FRUITS COMBAT V.2"
--- ============================================================================
+-- MOBILE-FIRST UI + LOGS SEKMESİ
 local function buildUI()
 	local parentGui = (type(gethui) == "function" and gethui()) or CoreGui
 	local sg = Instance.new("ScreenGui")
@@ -1408,35 +1469,20 @@ local function buildUI()
 	local SUBTEXT = Color3.fromRGB(165, 165, 178)
 
 	local main = Instance.new("Frame")
-	main.Name = "MainWindow"
-	main.Size = UDim2.fromOffset(winW, winH)
-	-- Sol üstte konumlanır; sağ alttaki mobil M1/Skill butonlarını asla kapatmaz
-	main.Position = UDim2.new(0, 14, 0, 46)
-	main.BackgroundColor3 = BG
-	main.BorderSizePixel = 0
-	main.Active = true
-	main.ClipsDescendants = true
-	main.Parent = sg
+	main.Name = "MainWindow"; main.Size = UDim2.fromOffset(winW, winH); main.Position = UDim2.new(0, 14, 0, 46)
+	main.BackgroundColor3 = BG; main.BorderSizePixel = 0; main.Active = true; main.ClipsDescendants = true; main.Parent = sg
 	Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
 	local stroke = Instance.new("UIStroke", main); stroke.Color = ACCENT; stroke.Thickness = 1.2; stroke.Transparency = 0.35
 
-	-- Header (Sürüklenebilir)
 	local header = Instance.new("Frame", main)
-	header.Size = UDim2.new(1, 0, 0, 34)
-	header.BackgroundColor3 = PANEL
-	header.BorderSizePixel = 0
-	header.Active = true
+	header.Size = UDim2.new(1, 0, 0, 34); header.BackgroundColor3 = PANEL; header.BorderSizePixel = 0; header.Active = true
 	Instance.new("UICorner", header).CornerRadius = UDim.new(0, 10)
 
 	local titleLbl = Instance.new("TextLabel", header)
-	titleLbl.Size = UDim2.new(1, -76, 1, 0)
-	titleLbl.Position = UDim2.fromOffset(12, 0)
-	titleLbl.BackgroundTransparency = 1
-	titleLbl.Font = Enum.Font.GothamBold
-	titleLbl.Text = "TF HUB | BLOX FRUITS COMBAT V.2"
-	titleLbl.TextColor3 = TEXT
-	titleLbl.TextSize = isMob and 11 or 13
-	titleLbl.TextXAlignment = Enum.TextXAlignment.Left
+	titleLbl.Size = UDim2.new(1, -76, 1, 0); titleLbl.Position = UDim2.fromOffset(12, 0)
+	titleLbl.BackgroundTransparency = 1; titleLbl.Font = Enum.Font.GothamBold
+	titleLbl.Text = "TF HUB | BLOX FRUITS COMBAT V.2"; titleLbl.TextColor3 = TEXT
+	titleLbl.TextSize = isMob and 11 or 13; titleLbl.TextXAlignment = Enum.TextXAlignment.Left
 
 	local minBtn = Instance.new("TextButton", header)
 	minBtn.Size = UDim2.fromOffset(26, 24); minBtn.Position = UDim2.new(1, -60, 0, 5)
@@ -1448,49 +1494,39 @@ local function buildUI()
 	closeBtn.BackgroundColor3 = ACCENT; closeBtn.Text = "X"; closeBtn.Font = Enum.Font.GothamBold; closeBtn.TextSize = 12; closeBtn.TextColor3 = TEXT
 	Instance.new("UICorner", closeBtn).CornerRadius = UDim.new(0, 6)
 
-	-- Sürükleme
-	local dragging, dragStart, startPos = false, nil, nil
+	local dragging, dragInput, dragStart, startPos = false, nil, nil, nil
 	addConn(header.InputBegan:Connect(function(inp)
 		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then
-			dragging = true; dragStart = inp.Position; startPos = main.Position
+			dragging = true; dragInput = inp; dragStart = inp.Position; startPos = main.Position
 		end
 	end))
 	addConn(UserInputService.InputChanged:Connect(function(inp)
-		if dragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+		if dragging and inp == dragInput then
 			local delta = inp.Position - dragStart
 			main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
 		end
 	end))
 	addConn(UserInputService.InputEnded:Connect(function(inp)
-		if inp.UserInputType == Enum.UserInputType.MouseButton1 or inp.UserInputType == Enum.UserInputType.Touch then dragging = false end
+		if inp == dragInput then dragging = false; dragInput = nil end
 	end))
 
 	local minimized = false
-	minBtn.MouseButton1Click:Connect(function()
-		minimized = not minimized
-		minBtn.Text = minimized and "+" or "—"
+	minBtn.Activated:Connect(function()
+		minimized = not minimized; minBtn.Text = minimized and "+" or "—"
 		TweenService:Create(main, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 			Size = UDim2.fromOffset(winW, minimized and 34 or winH),
 		}):Play()
 	end)
-	closeBtn.MouseButton1Click:Connect(unloadHub)
+	closeBtn.Activated:Connect(unloadHub)
 
-	-- Tab Bar
 	local tabBar = Instance.new("ScrollingFrame", main)
-	tabBar.Size = UDim2.new(1, -16, 0, 28)
-	tabBar.Position = UDim2.fromOffset(8, 38)
-	tabBar.BackgroundTransparency = 1
-	tabBar.ScrollBarThickness = 0
-	tabBar.CanvasSize = UDim2.fromOffset(0, 0)
-	tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
-	local tabLayout = Instance.new("UIListLayout", tabBar)
-	tabLayout.FillDirection = Enum.FillDirection.Horizontal
-	tabLayout.Padding = UDim.new(0, 6)
+	tabBar.Size = UDim2.new(1, -16, 0, 28); tabBar.Position = UDim2.fromOffset(8, 38)
+	tabBar.BackgroundTransparency = 1; tabBar.ScrollBarThickness = 0
+	tabBar.CanvasSize = UDim2.fromOffset(0, 0); tabBar.AutomaticCanvasSize = Enum.AutomaticSize.X
+	local tabLayout = Instance.new("UIListLayout", tabBar); tabLayout.FillDirection = Enum.FillDirection.Horizontal; tabLayout.Padding = UDim.new(0, 6)
 
 	local body = Instance.new("Frame", main)
-	body.Size = UDim2.new(1, -16, 1, -74)
-	body.Position = UDim2.fromOffset(8, 70)
-	body.BackgroundTransparency = 1
+	body.Size = UDim2.new(1, -16, 1, -74); body.Position = UDim2.fromOffset(8, 70); body.BackgroundTransparency = 1
 
 	local tabs, tabButtons = {}, {}
 	local function selectTab(name)
@@ -1508,57 +1544,40 @@ local function buildUI()
 
 	local function createTab(name)
 		local btn = Instance.new("TextButton", tabBar)
-		btn.Size = UDim2.fromOffset(isMob and 68 or 72, 26)
-		btn.BackgroundColor3 = PANEL
-		btn.Text = name
-		btn.Font = Enum.Font.GothamBold
-		btn.TextSize = 10
-		btn.TextColor3 = SUBTEXT
+		btn.Size = UDim2.fromOffset(isMob and 68 or 72, 26); btn.BackgroundColor3 = PANEL
+		btn.Text = name; btn.Font = Enum.Font.GothamBold; btn.TextSize = 10; btn.TextColor3 = SUBTEXT
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
 
 		local page = Instance.new("ScrollingFrame", body)
-		page.Size = UDim2.fromScale(1, 1)
-		page.BackgroundTransparency = 1
-		page.ScrollBarThickness = 3
-		page.ScrollBarImageColor3 = ACCENT
-		page.CanvasSize = UDim2.fromOffset(0, 0)
-		page.AutomaticCanvasSize = Enum.AutomaticSize.Y
-		page.Visible = false
+		page.Size = UDim2.fromScale(1, 1); page.BackgroundTransparency = 1; page.ScrollBarThickness = 3
+		page.ScrollBarImageColor3 = ACCENT; page.CanvasSize = UDim2.fromOffset(0, 0); page.AutomaticCanvasSize = Enum.AutomaticSize.Y; page.Visible = false
 		local pl = Instance.new("UIListLayout", page); pl.Padding = UDim.new(0, 6)
 
-		btn.MouseButton1Click:Connect(function() selectTab(name) end)
+		btn.Activated:Connect(function() selectTab(name) end)
 		tabs[name] = page; tabButtons[name] = btn
-		return page
+		return page, btn
 	end
 
 	local function addLabel(page, text)
-		local f = Instance.new("Frame", page)
-		f.Size = UDim2.new(1, -6, 0, 42)
-		f.BackgroundColor3 = PANEL; f.BorderSizePixel = 0
+		local f = Instance.new("Frame", page); f.Size = UDim2.new(1, -6, 0, 42); f.BackgroundColor3 = PANEL; f.BorderSizePixel = 0
 		Instance.new("UICorner", f).CornerRadius = UDim.new(0, 6)
-		local l = Instance.new("TextLabel", f)
-		l.Size = UDim2.new(1, -12, 1, -6); l.Position = UDim2.fromOffset(6, 3)
+		local l = Instance.new("TextLabel", f); l.Size = UDim2.new(1, -12, 1, -6); l.Position = UDim2.fromOffset(6, 3)
 		l.BackgroundTransparency = 1; l.Font = Enum.Font.Gotham; l.TextSize = 11; l.TextColor3 = SUBTEXT
 		l.TextWrapped = true; l.TextXAlignment = Enum.TextXAlignment.Left; l.Text = text
 		return l
 	end
 
 	local function addToggle(page, title, desc, cfgKey, onChange)
-		local card = Instance.new("Frame", page)
-		card.Size = UDim2.new(1, -6, 0, 42)
-		card.BackgroundColor3 = CARD; card.BorderSizePixel = 0
+		local card = Instance.new("Frame", page); card.Size = UDim2.new(1, -6, 0, 42); card.BackgroundColor3 = CARD; card.BorderSizePixel = 0
 		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
 
-		local tLbl = Instance.new("TextLabel", card)
-		tLbl.Size = UDim2.new(1, -68, 0, 18); tLbl.Position = UDim2.fromOffset(10, 4)
+		local tLbl = Instance.new("TextLabel", card); tLbl.Size = UDim2.new(1, -68, 0, 18); tLbl.Position = UDim2.fromOffset(10, 4)
 		tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.GothamBold; tLbl.TextSize = 12; tLbl.TextColor3 = TEXT; tLbl.TextXAlignment = Enum.TextXAlignment.Left; tLbl.Text = title
 
-		local dLbl = Instance.new("TextLabel", card)
-		dLbl.Size = UDim2.new(1, -68, 0, 14); dLbl.Position = UDim2.fromOffset(10, 22)
+		local dLbl = Instance.new("TextLabel", card); dLbl.Size = UDim2.new(1, -68, 0, 14); dLbl.Position = UDim2.fromOffset(10, 22)
 		dLbl.BackgroundTransparency = 1; dLbl.Font = Enum.Font.Gotham; dLbl.TextSize = 10; dLbl.TextColor3 = SUBTEXT; dLbl.TextXAlignment = Enum.TextXAlignment.Left; dLbl.Text = desc
 
-		local pill = Instance.new("TextButton", card)
-		pill.Size = UDim2.fromOffset(48, 22); pill.Position = UDim2.new(1, -56, 0.5, -11)
+		local pill = Instance.new("TextButton", card); pill.Size = UDim2.fromOffset(48, 22); pill.Position = UDim2.new(1, -56, 0.5, -11)
 		pill.Font = Enum.Font.GothamBold; pill.TextSize = 10; pill.TextColor3 = TEXT
 		Instance.new("UICorner", pill).CornerRadius = UDim.new(1, 0)
 
@@ -1568,9 +1587,8 @@ local function buildUI()
 		end
 		render(Config[cfgKey] == true)
 
-		pill.MouseButton1Click:Connect(function()
-			local nv = not Config[cfgKey]
-			Config[cfgKey] = nv
+		pill.Activated:Connect(function()
+			local nv = not Config[cfgKey]; Config[cfgKey] = nv
 			if onChange then nv = onChange(nv); if nv ~= nil then Config[cfgKey] = nv end end
 			render(Config[cfgKey])
 			if Config.AutoSaveConfig and not State.IsLoading then saveConfig(State.SelectedCfg) end
@@ -1579,22 +1597,15 @@ local function buildUI()
 	end
 
 	local function addCycle(page, title, cfgKey, values, onChange)
-		local card = Instance.new("Frame", page)
-		card.Size = UDim2.new(1, -6, 0, 36)
-		card.BackgroundColor3 = CARD; card.BorderSizePixel = 0
+		local card = Instance.new("Frame", page); card.Size = UDim2.new(1, -6, 0, 36); card.BackgroundColor3 = CARD; card.BorderSizePixel = 0
 		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
-
-		local tLbl = Instance.new("TextLabel", card)
-		tLbl.Size = UDim2.new(0.55, 0, 1, 0); tLbl.Position = UDim2.fromOffset(10, 0)
+		local tLbl = Instance.new("TextLabel", card); tLbl.Size = UDim2.new(0.55, 0, 1, 0); tLbl.Position = UDim2.fromOffset(10, 0)
 		tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.GothamBold; tLbl.TextSize = 11; tLbl.TextColor3 = TEXT; tLbl.TextXAlignment = Enum.TextXAlignment.Left; tLbl.Text = title
-
-		local btn = Instance.new("TextButton", card)
-		btn.Size = UDim2.new(0.42, -10, 0, 24); btn.Position = UDim2.new(0.58, 0, 0.5, -12)
-		btn.BackgroundColor3 = PANEL; btn.Font = Enum.Font.GothamBold; btn.TextSize = 10; btn.TextColor3 = TEXT
+		local btn = Instance.new("TextButton", card); btn.Size = UDim2.new(0.42, -10, 0, 24); btn.Position = UDim2.new(0.58, 0, 0.5, -12)
+		btn.BackgroundColor3 = PANEL; btn.Font = Enum.Font.GothamBold; btn.TextSize = 10; btn.TextColor3 = TEXT; btn.Text = tostring(Config[cfgKey])
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 6)
-		btn.Text = tostring(Config[cfgKey])
 
-		btn.MouseButton1Click:Connect(function()
+		btn.Activated:Connect(function()
 			local idx = table.find(values, Config[cfgKey]) or 0
 			local nv = values[(idx % #values) + 1]
 			Config[cfgKey] = nv; btn.Text = tostring(nv)
@@ -1605,23 +1616,17 @@ local function buildUI()
 	end
 
 	local function addStepSlider(page, title, cfgKey, minV, maxV, stepV, onChange)
-		local card = Instance.new("Frame", page)
-		card.Size = UDim2.new(1, -6, 0, 36)
-		card.BackgroundColor3 = CARD; card.BorderSizePixel = 0
+		local card = Instance.new("Frame", page); card.Size = UDim2.new(1, -6, 0, 36); card.BackgroundColor3 = CARD; card.BorderSizePixel = 0
 		Instance.new("UICorner", card).CornerRadius = UDim.new(0, 7)
-
-		local tLbl = Instance.new("TextLabel", card)
-		tLbl.Size = UDim2.new(0.55, 0, 1, 0); tLbl.Position = UDim2.fromOffset(10, 0)
+		local tLbl = Instance.new("TextLabel", card); tLbl.Size = UDim2.new(0.55, 0, 1, 0); tLbl.Position = UDim2.fromOffset(10, 0)
 		tLbl.BackgroundTransparency = 1; tLbl.Font = Enum.Font.GothamBold; tLbl.TextSize = 11; tLbl.TextColor3 = TEXT; tLbl.TextXAlignment = Enum.TextXAlignment.Left
 		tLbl.Text = title .. ": " .. tostring(Config[cfgKey])
 
-		local minus = Instance.new("TextButton", card)
-		minus.Size = UDim2.fromOffset(28, 24); minus.Position = UDim2.new(1, -66, 0.5, -12)
+		local minus = Instance.new("TextButton", card); minus.Size = UDim2.fromOffset(28, 24); minus.Position = UDim2.new(1, -66, 0.5, -12)
 		minus.BackgroundColor3 = PANEL; minus.Text = "-"; minus.Font = Enum.Font.GothamBold; minus.TextSize = 14; minus.TextColor3 = TEXT
 		Instance.new("UICorner", minus).CornerRadius = UDim.new(0, 6)
 
-		local plus = Instance.new("TextButton", card)
-		plus.Size = UDim2.fromOffset(28, 24); plus.Position = UDim2.new(1, -34, 0.5, -12)
+		local plus = Instance.new("TextButton", card); plus.Size = UDim2.fromOffset(28, 24); plus.Position = UDim2.new(1, -34, 0.5, -12)
 		plus.BackgroundColor3 = ACCENT; plus.Text = "+"; plus.Font = Enum.Font.GothamBold; plus.TextSize = 14; plus.TextColor3 = TEXT
 		Instance.new("UICorner", plus).CornerRadius = UDim.new(0, 6)
 
@@ -1631,35 +1636,34 @@ local function buildUI()
 			if onChange then onChange(nv) end
 			if Config.AutoSaveConfig and not State.IsLoading then saveConfig(State.SelectedCfg) end
 		end
-		minus.MouseButton1Click:Connect(function() setV(Config[cfgKey] - stepV) end)
-		plus.MouseButton1Click:Connect(function() setV(Config[cfgKey] + stepV) end)
+		minus.Activated:Connect(function() setV(Config[cfgKey] - stepV) end)
+		plus.Activated:Connect(function() setV(Config[cfgKey] + stepV) end)
 		Controls[cfgKey] = setV
 	end
 
 	local function addButton(page, title, fn)
-		local btn = Instance.new("TextButton", page)
-		btn.Size = UDim2.new(1, -6, 0, 32)
+		local btn = Instance.new("TextButton", page); btn.Size = UDim2.new(1, -6, 0, 32)
 		btn.BackgroundColor3 = ACCENT; btn.Font = Enum.Font.GothamBold; btn.TextSize = 11; btn.TextColor3 = TEXT; btn.Text = title
 		Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 7)
-		btn.MouseButton1Click:Connect(fn)
+		btn.Activated:Connect(function() fn(btn) end)
+		return btn
 	end
 
-	-- 6 SEKMELER: COMBAT, AIM, MOVEMENT, DEFENSE, PLAYER, SETTINGS
 	local tCombat   = createTab("COMBAT")
 	local tAim      = createTab("AIM")
 	local tMovement = createTab("MOVEMENT")
 	local tDefense  = createTab("DEFENSE")
 	local tPlayer   = createTab("PLAYER")
 	local tSettings = createTab("SETTINGS")
+	local tLogs, logsBtn = createTab("LOGS")
+	State.LogsTabBtn = logsBtn
 
 	State.StatusLabel = addLabel(tCombat, "STANDBY | PvP: OFF | Target: None")
 	addToggle(tCombat, "Auto M1", "Uses equipped tool:Activate() safely", "AutoAttack", function(v)
-		if v and Config.NoM1 then Config.NoM1 = false; if Controls.NoM1 then Controls.NoM1(false) end end
-		return v
+		if v and Config.NoM1 then Config.NoM1 = false; if Controls.NoM1 then Controls.NoM1(false) end end; return v
 	end)
 	addToggle(tCombat, "No M1 (Skills Only)", "Blocks Auto M1 so only skills fire", "NoM1", function(v)
-		if v then Config.AutoAttack = false; if Controls.AutoAttack then Controls.AutoAttack(false) end end
-		return v
+		if v then Config.AutoAttack = false; if Controls.AutoAttack then Controls.AutoAttack(false) end end; return v
 	end)
 	addToggle(tCombat, "Auto Combo", "Runs validated skill sequence", "AutoCombo")
 	addToggle(tCombat, "Auto Skill", "Casts skills on interval", "AutoSkill")
@@ -1670,10 +1674,10 @@ local function buildUI()
 	addToggle(tCombat, "Prioritize Players", "Players sorted above NPCs", "PrioritizePlayers")
 	addToggle(tCombat, "Smart Rival Lock", "Focuses attackers back", "SmartRivalLock", function(v) if not v then State.ActiveRival = nil end; return v end)
 	State.ComboLabel = addLabel(tCombat, "Combo: Auto")
-	addButton(tCombat, "Generate Best Combo For Loadout", generateBestComboForLoadout)
+	addButton(tCombat, "Generate Best Combo For Loadout", function() generateBestComboForLoadout() end)
 
 	State.AimStatusLabel = addLabel(tAim, "Silent Aim: " .. State.SilentAimStatus)
-	addToggle(tAim, "Silent Aim (Combat Only)", "Redirects combat remotes/aim when supported", "SilentAim", function(v)
+	addToggle(tAim, "Silent Aim (Combat Only)", "Redirects combat remotes when supported", "SilentAim", function(v)
 		if v then
 			local ok = installSilentAimHooks()
 			if State.AimStatusLabel then State.AimStatusLabel.Text = "Silent Aim: " .. State.SilentAimStatus end
@@ -1690,7 +1694,7 @@ local function buildUI()
 	addToggle(tAim, "Hitbox Expander", "Expands target root locally", "HitboxExpander", function(v) if not v then restoreHitboxes() end; return v end)
 	addStepSlider(tAim, "Hitbox Size", "HitboxSize", 4, 30, 1)
 
-	addLabel(tMovement, "All movement automation pauses while swimming or Ice water-walking.")
+	addLabel(tMovement, "Pauses automatically while swimming or Ice water-walking.")
 	addToggle(tMovement, "Smart Dash", "Auto gap-close / strafe dash", "AutoSmartDash")
 	addToggle(tMovement, "Critical Escape", "Dashes away below Critical HP %", "AutoCriticalEscape")
 	addStepSlider(tMovement, "Critical HP %", "CriticalHPPercent", 10, 50, 5)
@@ -1727,17 +1731,63 @@ local function buildUI()
 	addButton(tSettings, "Load Saved Config", function() loadConfig(State.SelectedCfg) end)
 	addButton(tSettings, "Unload Hub", unloadHub)
 
+	-- LOGS SEKMESİ (TEK TIKLA COPY LOGS + CLEAR LOGS + CANLI HATA KUTUSU)
+	addButton(tLogs, "COPY LOGS (Tek Tıkla Kopyala)", function(btn)
+		local _, statusMsg = copyLogsToClipboard()
+		btn.Text = statusMsg
+		task.delay(1.5, function()
+			if btn and btn.Parent then btn.Text = "COPY LOGS (Tek Tıkla Kopyala)" end
+		end)
+	end)
+	addButton(tLogs, "CLEAR LOGS", function()
+		table.clear(State.Logs)
+		State.ErrCount = 0
+		refreshLogUI()
+	end)
+
+	local logContainer = Instance.new("Frame", tLogs)
+	logContainer.Size = UDim2.new(1, -6, 0, isMob and 110 or 165)
+	logContainer.BackgroundColor3 = PANEL
+	logContainer.BorderSizePixel = 0
+	Instance.new("UICorner", logContainer).CornerRadius = UDim.new(0, 7)
+
+	local logScroll = Instance.new("ScrollingFrame", logContainer)
+	logScroll.Size = UDim2.new(1, -8, 1, -8)
+	logScroll.Position = UDim2.fromOffset(4, 4)
+	logScroll.BackgroundTransparency = 1
+	logScroll.ScrollBarThickness = 4
+	logScroll.ScrollBarImageColor3 = ACCENT
+	logScroll.CanvasSize = UDim2.fromOffset(0, 0)
+	logScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+
+	local logBox = Instance.new("TextBox", logScroll)
+	logBox.Size = UDim2.new(1, -6, 0, 0)
+	logBox.AutomaticSize = Enum.AutomaticSize.Y
+	logBox.BackgroundTransparency = 1
+	logBox.Font = Enum.Font.Code
+	logBox.TextSize = 10
+	logBox.TextColor3 = TEXT
+	logBox.TextWrapped = true
+	logBox.MultiLine = true
+	logBox.ClearTextOnFocus = false
+	logBox.TextEditable = false
+	logBox.TextXAlignment = Enum.TextXAlignment.Left
+	logBox.TextYAlignment = Enum.TextYAlignment.Top
+	logBox.Text = "Henüz log kaydı yok."
+	State.LogBox = logBox
+
 	selectTab("COMBAT")
 end
 
--- BAŞLANGIÇ BAĞLANTILARI
+-- BAŞLANGIÇ
 buildUI()
 hookSafeZoneFolder()
 hookSafeZoneNotifications()
 setupDynamicCamLock()
 generateBestComboForLoadout()
+addLog("INFO", "TF HUB V.2 başlatıldı. TouchMode=" .. tostring(isTouchMode()) .. " | HooksSupported=" .. tostring(HooksSupported))
+refreshLogUI()
 
--- Güvenli Anti-AFK (VirtualUser KULLANMAZ)
 if LP then
 	addConn(LP.Idled:Connect(function()
 		if not State.Running or not Config.AntiAFK then return end
@@ -1793,7 +1843,6 @@ if LP then
 	end))
 end
 
--- TEK KONTROLLÜ RENDERSTEPPED (FPS / PING)
 local frames, lastTick = 0, os.clock()
 addConn(RunService.RenderStepped:Connect(function()
 	if not State.Running then return end
@@ -1809,7 +1858,6 @@ addConn(RunService.RenderStepped:Connect(function()
 	end
 end))
 
--- TEK KONTROLLÜ HEARTBEAT (YALNIZCA GÜVENLİ ANTI-STUN)
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running or not Config.AntiStun then return end
 	local lc = LP and LP.Character; local hum = getHum(lc); local lr = getRoot(lc)
@@ -1822,7 +1870,6 @@ addConn(RunService.Heartbeat:Connect(function()
 	end
 end))
 
--- ANA SAVAŞ DÖNGÜSÜ (0.08s)
 spawnLoop(function()
 	while State.Running do
 		updatePlayerZoneAndPvPState()
@@ -1861,13 +1908,13 @@ spawnLoop(function()
 									local rangeOk = (step.Tool == "Blox Fruit") or (top.dist <= 35)
 									if step and rangeOk and hasWeaponType(step.Tool) and isSkillReady(step.Key, step.Tool) then
 										if triggerBloxSkill(step.Key, step.Tool, target) then
-											State.NextComboAt = tick() + (tonumber(step.Delay) or 0.26)
+											State.NextComboAt = tick() + (tonumber(step.Delay) or 0.34)
 											State.Status = "COMBO [" .. step.Tool .. " " .. step.Key .. "]"
 											fired = true; break
 										end
 									end
 								end
-								if not fired then State.NextComboAt = tick() + 0.06 end
+								if not fired then State.NextComboAt = tick() + 0.08 end
 							end
 						elseif Config.AutoSkill and (tick() - State.LastSkill >= Config.SkillInterval) then
 							local k = Config.SelectedSkillKey
@@ -1897,7 +1944,6 @@ spawnLoop(function()
 	end
 end)
 
--- KONTROLLÜ DURUM / HAKI / ESP DÖNGÜSÜ (0.45s)
 spawnLoop(function()
 	local tickCount = 0
 	while State.Running do
