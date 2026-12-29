@@ -1,5 +1,5 @@
--- TF HUB | BLOX FRUITS COMBAT V.2 (OBSIDIAN DARK UI • SKILL CACHE FIX)
--- Zero M1/Button Lock • Busy Guard • Ice Safe • Clean __namecall • Logs Tab
+-- TF HUB | BLOX FRUITS COMBAT V.2 (OBSIDIAN DARK UI • DEEP SKILL SCAN FIX)
+-- Zero M1/Button Lock • Busy Guard • Ice Safe • Clean __namecall • Logs + Skill Scanner
 
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
@@ -21,9 +21,7 @@ local HUB_TAG = "_TFHub_BF_Combat_V2_Cleanup"
 local CAM_BIND = "TFHubDynamicCamLock"
 
 local env = (type(getgenv) == "function" and getgenv()) or _G
-if type(env[HUB_TAG]) == "function" then
-	pcall(env[HUB_TAG])
-end
+if type(env[HUB_TAG]) == "function" then pcall(env[HUB_TAG]) end
 
 local hasHookMeta = type(env.hookmetamethod) == "function"
 local hasNewCClosure = type(env.newcclosure) == "function"
@@ -75,65 +73,25 @@ local StyleFinishers = {
 }
 
 local Config = {
-	NoM1 = false,
-	AutoAttack = false,
-	AutoCombo = false,
-	ComboOnlyFrozen = false,
-	AutoSkill = false,
-	SkillMode = "Cycle All",
-	SelectedSkillKey = "Z",
-	SkillInterval = 0.55,
-	WeaponType = "Blox Fruit",
-	TargetType = "Both",
-	PrioritizePlayers = true,
-	TargetPriority = "Closest",
-	AttackRange = 110,
-	AutoPunishFrozen = false,
-	SmartRivalLock = true,
-	ComboData = "[]",
+	NoM1 = false, AutoAttack = false, AutoCombo = false, ComboOnlyFrozen = false,
+	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.55,
+	WeaponType = "Blox Fruit", TargetType = "Both", PrioritizePlayers = true, TargetPriority = "Closest",
+	AttackRange = 110, AutoPunishFrozen = false, SmartRivalLock = true, ComboData = "[]",
 
-	SilentAim = false,
-	SilentAimPrediction = 0.14,
-	DynamicCamLock = false,
-	CamSmoothness = 0.28,
-	CamLockOnlyInCombat = true,
-	HitboxExpander = false,
-	HitboxSize = 12,
+	SilentAim = false, SilentAimPrediction = 0.14, DynamicCamLock = false, CamSmoothness = 0.28,
+	CamLockOnlyInCombat = true, HitboxExpander = false, HitboxSize = 12,
 
-	AutoSmartDash = false,
-	AutoCriticalEscape = false,
-	CriticalHPPercent = 25,
-	AutoSkillEvade = false,
-	DashHealthThreshold = 50,
-	AutoAirPvP = false,
-	AutoFlashStepBehind = false,
-	FlashStepDist = 4.5,
+	AutoSmartDash = false, AutoCriticalEscape = false, CriticalHPPercent = 25,
+	AutoSkillEvade = false, DashHealthThreshold = 50, AutoAirPvP = false,
+	AutoFlashStepBehind = false, FlashStepDist = 4.5,
 
-	AutoEnablePvP = false,
-	AutoBusoHaki = false,
-	AutoInstinct = false,
-	HideInstinctUI = false,
-	AutoRaceV3 = false,
-	AutoRaceV4 = false,
-	HakiCheckInterval = 1.0,
-	AntiStun = false,
-	PauseInSafeZone = true,
-	SkipSafeZoneTargets = true,
-	SkipPvPOffTargets = true,
-	SkipAllies = true,
-	SkipFriends = false,
+	AutoEnablePvP = false, AutoBusoHaki = false, AutoInstinct = false, HideInstinctUI = false,
+	AutoRaceV3 = false, AutoRaceV4 = false, HakiCheckInterval = 1.0, AntiStun = false,
+	PauseInSafeZone = true, SkipSafeZoneTargets = true, SkipPvPOffTargets = true,
+	SkipAllies = true, SkipFriends = false,
 
-	TargetHighlight = true,
-	PlayerESP = false,
-	ESPShowAllies = true,
-	EnemyESP = false,
-	NpcESP = false,
-	AntiAFK = true,
-
-	MobileNoKeySteal = true,
-	UserInputPriority = true,
-	LagOptimization = false,
-	AutoSaveConfig = false,
+	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false, AntiAFK = true,
+	MobileNoKeySteal = true, UserInputPriority = true, LagOptimization = false, AutoSaveConfig = false,
 }
 
 local SkillKeys = { "Z", "X", "C", "V", "F" }
@@ -143,100 +101,34 @@ local SkillKeyCodes = {
 }
 
 local State = {
-	Running = true,
-	IsLoading = false,
-	Status = "STANDBY",
+	Running = true, IsLoading = false, Status = "STANDBY",
 	SilentAimStatus = HooksSupported and "DISABLED (Off by Default)" or "UNSUPPORTED (No Executor Hook API)",
-	TargetName = "None",
-	TargetDist = 0,
-	TargetHP = 0,
-	TargetFrozen = false,
-	InPvP = false,
-	InSafeZone = false,
-	SafeZoneUntil = 0,
-	DeadLockUntil = 0,
-	InCombat = false,
-	Kills = 0,
-	ActiveRival = nil,
-	RivalUntil = 0,
-	ThreatMap = setmetatable({}, { __mode = "k" }),
-	LastDamageTime = 0,
-	CurrentTarget = nil,
-	CachedAimCF = nil,
-	NearbyEnemyCount = 0,
-	Fps = 60,
-	PingMs = 0,
-	LastAttack = 0,
-	LastSkillCast = 0,
-	LastDash = 0,
-	LastJump = 0,
-	LastFlashStep = 0,
-	FlashOverrideUntil = 0,
-	FlashOverrideCF = nil,
-	LastSkill = 0,
-	SkillIdx = 1,
-	ComboStepIdx = 1,
-	NextComboAt = 0,
-	DetectedLoadout = "Auto",
-	ComboSteps = {},
-	LastHakiCheck = 0,
-	LastBusoTry = 0,
-	LastKenTry = 0,
-	LastPvPTry = 0,
-	LastV3 = 0,
-	LastV4 = 0,
-	LastHealth = nil,
-	MouseHooked = env._TFHub_Hooks.Index,
-	NamecallHooked = env._TFHub_Hooks.Namecall,
-	HighlightObj = nil,
-	FriendCache = {},
-	AllyCache = {},
-	SafeZoneParts = {},
-	SafeZoneHooked = false,
-	SafeZoneGui = nil,
-	PvpDisabledGui = nil,
-	LastSafeGuiScan = 0,
-	SkillCache = {},
-	SkillBtnCache = {},
-	SkillCooldowns = {},
-	LastSkillScan = 0,
-	LastCachedTool = nil,
-	HeldKeys = {},
-	ScriptCasting = false,
-	UserBusyUntil = 0,
-	ESPObjects = setmetatable({}, { __mode = "k" }),
-	OrigHitboxes = setmetatable({}, { __mode = "k" }),
-	Conns = {},
-	CharConns = {},
-	Threads = {},
-	LagDescConn = nil,
-	LagOptimized = false,
-	SavedLighting = nil,
-	SavedTerrain = nil,
-	SavedQuality = nil,
-	SavedEffects = setmetatable({}, { __mode = "k" }),
-	CfgFolder = "TFHub_BF_Configs",
-	SelectedCfg = "Default",
-	CfgMemory = {},
-	Logs = {},
-	ErrCount = 0,
-	LogsTabBtn = nil,
-	LogBox = nil,
-	MainGui = nil,
-	StatusLabel = nil,
-	AimStatusLabel = nil,
-	ComboLabel = nil,
+	TargetName = "None", TargetDist = 0, TargetHP = 0, TargetFrozen = false,
+	InPvP = false, InSafeZone = false, SafeZoneUntil = 0, DeadLockUntil = 0, InCombat = false, Kills = 0,
+	ActiveRival = nil, RivalUntil = 0, ThreatMap = setmetatable({}, { __mode = "k" }), LastDamageTime = 0,
+	CurrentTarget = nil, CachedAimCF = nil, NearbyEnemyCount = 0, Fps = 60, PingMs = 0,
+	LastAttack = 0, LastSkillCast = 0, LastDash = 0, LastJump = 0, LastFlashStep = 0,
+	FlashOverrideUntil = 0, FlashOverrideCF = nil, LastSkill = 0, SkillIdx = 1, ComboStepIdx = 1, NextComboAt = 0,
+	DetectedLoadout = "Auto", ComboSteps = {}, LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0,
+	LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
+	MouseHooked = env._TFHub_Hooks.Index, NamecallHooked = env._TFHub_Hooks.Namecall,
+	HighlightObj = nil, FriendCache = {}, AllyCache = {}, SafeZoneParts = {}, SafeZoneHooked = false,
+	SafeZoneGui = nil, PvpDisabledGui = nil, LastSafeGuiScan = 0,
+	SkillCache = {}, SkillBtnCache = {}, SkillCooldowns = {}, LastSkillScan = 0, LastCachedTool = nil,
+	HeldKeys = {}, ScriptCasting = false, UserBusyUntil = 0,
+	ESPObjects = setmetatable({}, { __mode = "k" }), OrigHitboxes = setmetatable({}, { __mode = "k" }),
+	Conns = {}, CharConns = {}, Threads = {}, LagDescConn = nil, LagOptimized = false,
+	SavedLighting = nil, SavedTerrain = nil, SavedQuality = nil, SavedEffects = setmetatable({}, { __mode = "k" }),
+	CfgFolder = "TFHub_BF_Configs", SelectedCfg = "Default", CfgMemory = {},
+	Logs = {}, ErrCount = 0, LogsTabBtn = nil, LogBox = nil, MainGui = nil,
+	StatusLabel = nil, AimStatusLabel = nil, ComboLabel = nil,
 }
 env._TFHub_Hooks.ActiveState = State
 local Controls = {}
 
 local function refreshLogUI()
-	if State.LogBox then
-		State.LogBox.Text = (#State.Logs > 0) and table.concat(State.Logs, "\n") or "Henüz log kaydı yok."
-	end
-	if State.LogsTabBtn then
-		State.LogsTabBtn.Text = (State.ErrCount > 0) and ("LOGS (" .. State.ErrCount .. ")") or "LOGS"
-	end
+	if State.LogBox then State.LogBox.Text = (#State.Logs > 0) and table.concat(State.Logs, "\n") or "Henüz log kaydı yok." end
+	if State.LogsTabBtn then State.LogsTabBtn.Text = (State.ErrCount > 0) and ("LOGS (" .. State.ErrCount .. ")") or "LOGS" end
 end
 
 local function addLog(level, msg)
@@ -250,31 +142,22 @@ end
 
 local function copyLogsToClipboard()
 	local text = (#State.Logs > 0) and table.concat(State.Logs, "\n") or "No logs recorded."
-	local clip = (type(setclipboard) == "function" and setclipboard)
-		or (type(toclipboard) == "function" and toclipboard)
+	local clip = (type(setclipboard) == "function" and setclipboard) or (type(toclipboard) == "function" and toclipboard)
 		or (syn and type(syn.write_clipboard) == "function" and syn.write_clipboard)
 		or (Clipboard and type(Clipboard.set) == "function" and Clipboard.set)
-	if clip then
-		local ok = pcall(clip, text)
-		if ok then addLog("INFO", "Loglar panoya kopyalandı!"); return true, "COPIED!" end
-	end
+	if clip then local ok = pcall(clip, text); if ok then addLog("INFO", "Loglar panoya kopyalandı!"); return true, "COPIED!" end end
 	return false, "NO CLIPBOARD API"
 end
 
 local function addConn(c)
-	if c and State.Running then table.insert(State.Conns, c)
-	elseif c then pcall(function() c:Disconnect() end) end
+	if c and State.Running then table.insert(State.Conns, c) elseif c then pcall(function() c:Disconnect() end) end
 	return c
 end
 
 local function spawnLoop(fn)
 	if not State.Running then return nil end
-	local th = task.spawn(function()
-		local ok, err = pcall(fn)
-		if not ok and err then addLog("ERR", tostring(err)) end
-	end)
-	table.insert(State.Threads, th)
-	return th
+	local th = task.spawn(function() local ok, err = pcall(fn); if not ok and err then addLog("ERR", tostring(err)) end end)
+	table.insert(State.Threads, th); return th
 end
 
 pcall(function()
@@ -285,18 +168,14 @@ pcall(function()
 	end))
 end)
 
-local function getRoot(c)
-	return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") or c.PrimaryPart) or nil
-end
+local function getRoot(c) return c and (c:FindFirstChild("HumanoidRootPart") or c:FindFirstChild("Torso") or c:FindFirstChild("UpperTorso") or c.PrimaryPart) or nil end
 local function getHum(c) return c and c:FindFirstChildOfClass("Humanoid") or nil end
 
 local function isAlive(c)
 	if not c or not c.Parent then return false end
-	local h = getHum(c)
-	if not h or h.Health <= 0 or h:GetState() == Enum.HumanoidStateType.Dead then return false end
+	local h = getHum(c); if not h or h.Health <= 0 or h:GetState() == Enum.HumanoidStateType.Dead then return false end
 	if not getRoot(c) then return false end
-	local plr = Players:GetPlayerFromCharacter(c)
-	if plr and plr.Character ~= c then return false end
+	local plr = Players:GetPlayerFromCharacter(c); if plr and plr.Character ~= c then return false end
 	return true
 end
 
@@ -326,13 +205,10 @@ local function isSwimmingOrWaterSkating(char, hum, root)
 	return false
 end
 
--- Yalnızca PC'de manuel skill tuşuna basıldığında otomasyonu kısa duraklat (mobilde yürüme dokunması skill'i engellemez!)
 local ManualSkillKeys = { [Enum.KeyCode.Z] = true, [Enum.KeyCode.X] = true, [Enum.KeyCode.C] = true, [Enum.KeyCode.V] = true, [Enum.KeyCode.F] = true, [Enum.KeyCode.B] = true }
 addConn(UserInputService.InputBegan:Connect(function(input, gp)
 	if not State.Running or State.ScriptCasting or not Config.UserInputPriority or gp then return end
-	if input.UserInputType == Enum.UserInputType.Keyboard and ManualSkillKeys[input.KeyCode] then
-		State.UserBusyUntil = tick() + 0.45
-	end
+	if input.UserInputType == Enum.UserInputType.Keyboard and ManualSkillKeys[input.KeyCode] then State.UserBusyUntil = tick() + 0.45 end
 end))
 
 local function fireGuiSignal(sig)
@@ -342,9 +218,7 @@ local function fireGuiSignal(sig)
 		local ok, cs = pcall(function() return getconnections(sig) end)
 		if ok and type(cs) == "table" then
 			local fired = false
-			for _, c in ipairs(cs) do
-				pcall(function() if type(c.Fire) == "function" then c:Fire(); fired = true elseif type(c.Function) == "function" then c.Function(); fired = true end end)
-			end
+			for _, c in ipairs(cs) do pcall(function() if type(c.Fire) == "function" then c:Fire(); fired = true elseif type(c.Function) == "function" then c.Function(); fired = true end end) end
 			return fired
 		end
 	end
@@ -592,7 +466,7 @@ local function applyAdvancedLagOptimizer(enabled)
 	State.LagDescConn = addConn(Workspace.DescendantAdded:Connect(function(d) if State.Running and State.LagOptimized then optimizeEffect(d) end end))
 end
 
--- SILENT AIM (SIFIR ':' ÇAĞRISI İLE GÜVENLİ __namecall)
+-- SILENT AIM
 local function isTargetStunnedOrFrozen(model)
 	if not model or not model.Parent then return false end
 	local r = getRoot(model); local h = getHum(model); if not r or not h then return false end
@@ -704,7 +578,7 @@ local function setupDynamicCamLock()
 	end)
 end
 
--- HAREKET SİSTEMİ
+-- HAREKET
 local function isCharMovable(lc, lr, hum)
 	if not lc or not lr or not hum then return false end
 	if hum.Health <= 0 or hum.Sit or lr.Anchored or hum:GetState() == Enum.HumanoidStateType.Dead then return false end
@@ -901,57 +775,57 @@ local function equipSelectedWeapon(forceType)
 	return nil
 end
 
--- DÜZELTİLMİŞ SKILL CACHE (Main.Skills -> Görünür Araç Klasörü -> Z/X/C/V/F Slotu)
-local function refreshSkillCache()
+-- DERİN SKILL SLOT TARAMA (HER DERİNLİKTE TEKİL Z/X/C/V/F SLOTUNU BULUR)
+local function refreshSkillCache(forceLog)
 	local now = tick()
 	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
-	if curTool == State.LastCachedTool and (now - State.LastSkillScan < 2) then return end
+	if not forceLog and curTool == State.LastCachedTool and (now - State.LastSkillScan < 2) then return end
 	State.LastCachedTool = curTool; State.LastSkillScan = now
 	table.clear(State.SkillCache); table.clear(State.SkillBtnCache)
 
 	local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
-	if not sk then return end
-
-	local candidates = {}
-	for _, ch in ipairs(sk:GetChildren()) do
-		if ch:IsA("GuiObject") and ch.Name ~= "Title" and ch.Visible then
-			table.insert(candidates, ch)
-			for _, subSlot in ipairs(ch:GetChildren()) do
-				if subSlot:IsA("GuiObject") and subSlot.Name ~= "Title" then
-					table.insert(candidates, subSlot)
-				end
-			end
-		end
+	if not sk then
+		if forceLog then addLog("WARN", "PlayerGui.Main.Skills bulunamadı!") end
+		return
 	end
 
 	local foundCount = 0
-	for _, slot in ipairs(candidates) do
-		local matchedKey = nil
-		for _, k in ipairs(SkillKeys) do
-			if slot.Name == k or string.find(slot.Name, "^" .. k .. " ") or string.find(slot.Name, "%[" .. k .. "%]") then
-				matchedKey = k; break
+	for _, obj in ipairs(sk:GetDescendants()) do
+		if obj:IsA("GuiObject") and obj.Name ~= "Title" and isGuiActuallyVisible(obj) then
+			-- Üst konteyner (birden fazla skill barındıran frame) ise atla
+			local keyHits = 0
+			for _, okKey in ipairs(SkillKeys) do
+				if obj:FindFirstChild(okKey, true) then keyHits = keyHits + 1 end
 			end
-			for _, sub in ipairs(slot:GetChildren()) do
-				if sub:IsA("TextLabel") and (sub.Text == k or string.find(sub.Text, "%[" .. k .. "%]")) then
-					matchedKey = k; break
+			if keyHits < 2 then
+				local matchedKey = nil
+				for _, k in ipairs(SkillKeys) do
+					if obj.Name == k or string.find(obj.Name, "^" .. k .. " ") or string.find(obj.Name, "%[" .. k .. "%]") then
+						matchedKey = k; break
+					end
+					for _, ch in ipairs(obj:GetChildren()) do
+						if ch:IsA("TextLabel") and (ch.Text == k or string.find(ch.Text, "%[" .. k .. "%]")) then
+							matchedKey = k; break
+						end
+					end
+					if matchedKey then break end
 				end
-			end
-			if matchedKey then break end
-		end
-		if matchedKey then
-			local cd = slot:FindFirstChild("Cooldown", true)
-			if cd and cd:IsA("GuiObject") then State.SkillCache[matchedKey] = cd end
-			local btns = {}
-			if slot:IsA("GuiButton") then table.insert(btns, slot) end
-			for _, sub in ipairs(slot:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
-			if #btns > 0 then
-				State.SkillBtnCache[matchedKey] = btns
-				foundCount = foundCount + 1
+				if matchedKey then
+					local cd = obj:FindFirstChild("Cooldown", true)
+					if cd and cd:IsA("GuiObject") then State.SkillCache[matchedKey] = cd end
+					local btns = State.SkillBtnCache[matchedKey] or {}
+					if obj:IsA("GuiButton") then table.insert(btns, obj) end
+					for _, sub in ipairs(obj:GetDescendants()) do if sub:IsA("GuiButton") then table.insert(btns, sub) end end
+					if #btns > 0 then
+						State.SkillBtnCache[matchedKey] = btns
+						foundCount = foundCount + 1
+					end
+				end
 			end
 		end
 	end
-	if curTool and foundCount > 0 then
-		addLog("INFO", string.format("Skill Cache [%s]: %d slot bulundu.", curTool.Name, foundCount))
+	if forceLog or (curTool and foundCount > 0) then
+		addLog("INFO", string.format("Skill Cache [%s]: %d slot bulundu.", curTool and curTool.Name or "None", foundCount))
 	end
 end
 
@@ -985,6 +859,7 @@ local function fireSkillButtonObj(btn)
 	if fireGuiSignal(btn.Activated) then fired = true end
 	if fireGuiSignal(btn.MouseButton1Click) then fired = true end
 	if type(firesignal) == "function" then
+		pcall(firesignal, btn.TouchTap)
 		local okD = pcall(firesignal, btn.MouseButton1Down)
 		if okD then
 			fired = true
@@ -1494,9 +1369,12 @@ local function buildUI()
 		local _, statusMsg = copyLogsToClipboard(); btn.Text = statusMsg
 		task.delay(1.5, function() if btn and btn.Parent then btn.Text = "COPY LOGS (Tek Tıkla Kopyala)" end end)
 	end)
+	addButton(tLogs, "SCAN SKILLS UI (Skill Butonlarını Tara)", function()
+		refreshSkillCache(true)
+	end)
 	addButton(tLogs, "CLEAR LOGS", function() table.clear(State.Logs); State.ErrCount = 0; refreshLogUI() end)
 
-	local logContainer = Instance.new("Frame", tLogs); logContainer.Size = UDim2.new(1, -6, 0, isMob and 112 or 168); logContainer.BackgroundColor3 = HEADER; logContainer.BorderSizePixel = 0; Instance.new("UICorner", logContainer).CornerRadius = UDim.new(0, 7); Instance.new("UIStroke", logContainer).Color = BORDER
+	local logContainer = Instance.new("Frame", tLogs); logContainer.Size = UDim2.new(1, -6, 0, isMob and 100 or 150); logContainer.BackgroundColor3 = HEADER; logContainer.BorderSizePixel = 0; Instance.new("UICorner", logContainer).CornerRadius = UDim.new(0, 7); Instance.new("UIStroke", logContainer).Color = BORDER
 	local logScroll = Instance.new("ScrollingFrame", logContainer); logScroll.Size = UDim2.new(1, -8, 1, -8); logScroll.Position = UDim2.fromOffset(4, 4); logScroll.BackgroundTransparency = 1; logScroll.ScrollBarThickness = 4; logScroll.ScrollBarImageColor3 = ACCENT; logScroll.CanvasSize = UDim2.fromOffset(0, 0); logScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	local logBox = Instance.new("TextBox", logScroll); logBox.Size = UDim2.new(1, -6, 0, 0); logBox.AutomaticSize = Enum.AutomaticSize.Y; logBox.BackgroundTransparency = 1; logBox.Font = Enum.Font.Code; logBox.TextSize = 10; logBox.TextColor3 = TEXT; logBox.TextWrapped = true; logBox.MultiLine = true; logBox.ClearTextOnFocus = false; logBox.TextEditable = false; logBox.TextXAlignment = Enum.TextXAlignment.Left; logBox.TextYAlignment = Enum.TextYAlignment.Top; logBox.Text = "Henüz log kaydı yok."; State.LogBox = logBox
 
