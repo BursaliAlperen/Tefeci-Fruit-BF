@@ -86,11 +86,13 @@ local Config = {
 	Language = LangOptions[1], AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
 	WeaponType = "Melee", TargetType = "Players", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 100,
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
-	AutoFlashStepBehind = false, FlashStepDist = 4.5, AutoSmartDash = true, AutoMultiJump = true, DashHealthThreshold = 50,
+	AutoFlashStepBehind = false, FlashStepDist = 4.5,
+	AutoSmartDash = true, DashCooldown = 0.42, DashImpulse = 26, DashStrafeFlip = true,
+	AutoMultiJump = true, JumpCooldown = 0.34, AirFloatAssist = true, DashHealthThreshold = 50,
 	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14,
 	SilentCamTurn = true, CamTurnDeadzone = 0.965,
 	DynamicCamLock = false, CamSmoothness = 0.22, CamLockOnlyInCombat = true,
-	AutoSkill = false, SkillMode = "Cycle All", SelectedSkillKey = "Z", SkillInterval = 0.60,
+	AutoSkill = false, SkillMode = "Smart Priority", SelectedSkillKey = "Z", SkillInterval = 0.42, SkillSmartAim = true, SkillHoldCharged = true,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = true, HakiCheckInterval = 1.0,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
@@ -98,6 +100,8 @@ local Config = {
 }
 
 local SkillKeys = { "Z", "X", "C", "V", "F" }
+local SkillPriorityOrder = { "Z", "X", "C", "V", "F" }
+local ChargedSkills = { X = true, C = true, V = true }
 local SkillKeyCodes = { Z = Enum.KeyCode.Z, X = Enum.KeyCode.X, C = Enum.KeyCode.C, V = Enum.KeyCode.V, F = Enum.KeyCode.F, Q = Enum.KeyCode.Q, R = Enum.KeyCode.R, T = Enum.KeyCode.T, Y = Enum.KeyCode.Y, E = Enum.KeyCode.E, Space = Enum.KeyCode.Space }
 
 local State = {
@@ -105,8 +109,9 @@ local State = {
 	InPvP = false, InSafeZone = false, SafeZoneUntil = 0, DeadLockUntil = 0, InCombat = false, Kills = 0,
 	ActiveRival = nil, RivalUntil = 0, ThreatMap = setmetatable({}, { __mode = "k" }),
 	LastDamageTime = 0, KenUntil = 0, CurrentTarget = nil, LockedCamTarget = nil, CamTargetLockUntil = 0, NearbyEnemyCount = 0,
-	Fps = 60, PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, LastJump = 0, LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
-	LastSkill = 0, SkillIdx = 1, ComboStepIdx = 1, NextComboAt = 0, DetectedLoadout = "Auto",
+	Fps = 60, PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, DashDirSign = 1, LastJump = 0, AirJumpCount = 0,
+	LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
+	LastSkill = 0, SkillIdx = 1, SkillCooldownUntil = {}, ComboStepIdx = 1, NextComboAt = 0, DetectedLoadout = "Auto",
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.40, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	LastHeartbeatScan = 0, MouseHooked = false, HighlightObj = nil, FriendCache = {}, AllyCache = {},
@@ -450,22 +455,58 @@ local function doFlashStepBehind(targetChar)
 	if tg then for _, btn in ipairs(tg:GetDescendants()) do if btn:IsA("GuiButton") and (string.find(string.lower(btn.Name), "flash") or string.find(string.lower(btn.Name), "soru")) then fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click) end end end
 end
 
-local function doSmartJump()
+local function doSmartJump(targetModel)
 	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
-	local now = tick(); if not State.Running or (now - State.LastJump) < 0.65 then return end
-	local hum = getHum(LP and LP.Character); if not hum or hum.Health <= 0 or hum.Sit then return end
-	State.LastJump = now; hum.Jump = true
+	local now = tick(); if not State.Running or (now - State.LastJump) < (tonumber(Config.JumpCooldown) or 0.34) then return end
+	local lc = LP and LP.Character; local hum = getHum(lc); local lr = getRoot(lc)
+	if not lc or not hum or not lr or hum.Health <= 0 or hum.Sit then return end
+	local grounded = hum.FloorMaterial ~= Enum.Material.Air
+	if grounded then State.AirJumpCount = 0 end
+	if not grounded and State.AirJumpCount >= 4 then return end
+	State.LastJump = now
+	if not grounded then State.AirJumpCount = State.AirJumpCount + 1 end
+	hum.Jump = true
+	if Config.AirFloatAssist and not grounded then
+		local v = lr.AssemblyLinearVelocity
+		local desiredY = math.max(v.Y, 14)
+		if targetModel and isAlive(targetModel) then
+			local tr = getRoot(targetModel)
+			if tr and (tr.Position.Y - lr.Position.Y) > 6 then desiredY = math.max(desiredY, 24) end
+		end
+		lr.AssemblyLinearVelocity = Vector3.new(v.X, math.clamp(desiredY, -12, 42), v.Z)
+	end
 end
 
 local function doSmartGameDash(reason, threatModel)
 	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
-	local now = tick(); if not State.Running or (now - State.LastDash) < 0.55 then return end
+	local now = tick(); if not State.Running or (now - State.LastDash) < (tonumber(Config.DashCooldown) or 0.42) then return end
 	local lc = LP and LP.Character; local lr = getRoot(lc); local hum = getHum(lc)
 	if not lr or not hum or hum.Health <= 0 or hum.Sit then return end
-	State.LastDash = now; State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
+	State.LastDash = now
+	if Config.DashStrafeFlip then State.DashDirSign = -State.DashDirSign end
+	State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
 	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.Q, 0.06) end
 	local tg = PG and PG:FindFirstChild("TouchGui"); local db = tg and tg:FindFirstChild("Dash", true)
 	if db and db:IsA("GuiButton") then fireGuiSignal(db.Activated); fireGuiSignal(db.MouseButton1Click) end
+
+	local imp = tonumber(Config.DashImpulse) or 26
+	if imp > 0 and threatModel and isAlive(threatModel) then
+		local tr = getRoot(threatModel)
+		if tr then
+			local flatToTarget = Vector3.new(tr.Position.X - lr.Position.X, 0, tr.Position.Z - lr.Position.Z)
+			if flatToTarget.Magnitude > 0.5 then
+				local fwd = flatToTarget.Unit
+				local right = Vector3.new(-fwd.Z, 0, fwd.X) * State.DashDirSign
+				local moveDir = right
+				if reason == "GAP CLOSE" then moveDir = (fwd * 0.75 + right * 0.35).Unit
+				elseif reason == "LOW HP" then moveDir = (-fwd * 0.70 + right * 0.55).Unit
+				elseif reason == "MULTI" then moveDir = (-fwd * 0.45 + right * 0.85).Unit end
+				local curV = lr.AssemblyLinearVelocity
+				local nextVel = moveDir * imp
+				lr.AssemblyLinearVelocity = Vector3.new(nextVel.X, math.clamp(curV.Y, -25, 35), nextVel.Z)
+			end
+		end
+	end
 end
 
 local function restoreHitboxes()
@@ -542,6 +583,8 @@ end
 local function isSkillReady(keyStr)
 	if keyStr == "M1" then return true end
 	local now = tick()
+	local localExp = State.SkillCooldownUntil[keyStr]
+	if localExp and now < localExp then return false end
 	if now - State.LastSkillScan >= 5 then
 		State.LastSkillScan = now; table.clear(State.SkillCache)
 		local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
@@ -739,6 +782,15 @@ local function getNearbyTargets()
 	return list
 end
 
+local function isSkillInEffectiveRange(keyStr, dist, frozen)
+	if not Config.SkillSmartAim then return true end
+	if keyStr == "F" then return dist > 18 end
+	if keyStr == "V" then return dist <= 85 or frozen end
+	if keyStr == "C" then return dist <= 75 or frozen end
+	if keyStr == "X" then return dist <= 65 end
+	return dist <= 55
+end
+
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	if not State.Running or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return false end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
@@ -748,13 +800,35 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	if keyStr == "M1" then performRealAttack(targetChar, { targetChar }, forceToolType); return true end
 	local kc = SkillKeyCodes[keyStr]; if not kc then return false end
 	equipSelectedWeapon(forceToolType)
+	local holdTime = (Config.SkillHoldCharged and ChargedSkills[keyStr]) and 0.24 or 0.08
+	State.SkillCooldownUntil[keyStr] = tick() + 0.55
 	task.delay(0.03, function()
 		if not State.Running or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
-		if not UserInputService.TouchEnabled then pressKey(kc, 0.08) end
+		if not UserInputService.TouchEnabled then pressKey(kc, holdTime) end
 		local m = PG and PG:FindFirstChild("Main"); local sk = m and m:FindFirstChild("Skills")
-		if sk then for _, d in ipairs(sk:GetChildren()) do if (d:IsA("TextButton") or d:IsA("ImageButton")) and (d.Name == keyStr or string.find(d.Name, "^" .. keyStr)) then fireGuiSignal(d.MouseButton1Down); fireGuiSignal(d.Activated); task.delay(0.08, function() fireGuiSignal(d.MouseButton1Up) end) end end end
+		if sk then for _, d in ipairs(sk:GetDescendants()) do if (d:IsA("TextButton") or d:IsA("ImageButton")) and (d.Name == keyStr or string.find(d.Name, "^" .. keyStr)) then fireGuiSignal(d.MouseButton1Down); fireGuiSignal(d.Activated); task.delay(holdTime, function() fireGuiSignal(d.MouseButton1Up) end) end end end
 	end)
 	return true
+end
+
+local function pickNextAutoSkill(dist, frozen)
+	if Config.SkillMode == "Single Key" then
+		local k = Config.SelectedSkillKey
+		if isSkillReady(k) and isSkillInEffectiveRange(k, dist, frozen) then return k end
+		return nil
+	elseif Config.SkillMode == "Smart Priority" then
+		for _, k in ipairs(SkillPriorityOrder) do
+			if isSkillReady(k) and isSkillInEffectiveRange(k, dist, frozen) then return k end
+		end
+		return nil
+	else
+		for _ = 1, #SkillKeys do
+			local cand = SkillKeys[State.SkillIdx]
+			State.SkillIdx = (State.SkillIdx % #SkillKeys) + 1
+			if isSkillReady(cand) and isSkillInEffectiveRange(cand, dist, frozen) then return cand end
+		end
+		return nil
+	end
 end
 
 -- HIGHLIGHT & ESP
@@ -906,7 +980,12 @@ Controls.TargetType = uiSafe(function() return TabCombat:Dropdown({ Title = "Tar
 Controls.TargetPriority = uiSafe(function() return TabCombat:Dropdown({ Title = "Target Priority", Values = { "Closest", "LowestHP" }, Value = Config.TargetPriority, Callback = function(v) Config.TargetPriority = unpackDropVal(v); scheduleAutoSave() end }) end)
 Controls.AttackRange = uiSafe(function() return TabCombat:Slider({ Title = "360° Target Range", Value = { Min = 15, Max = 140, Default = Config.AttackRange }, Step = 5, Callback = function(v) Config.AttackRange = v; scheduleAutoSave() end }) end)
 Controls.AutoSmartDash = uiSafe(function() return TabCombat:Toggle({ Title = "Always Smart Auto Dash", Value = Config.AutoSmartDash, Callback = function(v) Config.AutoSmartDash = v; scheduleAutoSave() end }) end)
+Controls.DashCooldown = uiSafe(function() return TabCombat:Slider({ Title = "Dash Cooldown (s)", Value = { Min = 0.20, Max = 1.20, Default = Config.DashCooldown }, Step = 0.02, Callback = function(v) Config.DashCooldown = v; scheduleAutoSave() end }) end)
+Controls.DashImpulse = uiSafe(function() return TabCombat:Slider({ Title = "Dash Micro-Impulse", Value = { Min = 0, Max = 55, Default = Config.DashImpulse }, Step = 2, Callback = function(v) Config.DashImpulse = v; scheduleAutoSave() end }) end)
+Controls.DashStrafeFlip = uiSafe(function() return TabCombat:Toggle({ Title = "Alternate Dash Strafe Side", Value = Config.DashStrafeFlip, Callback = function(v) Config.DashStrafeFlip = v; scheduleAutoSave() end }) end)
 Controls.AutoMultiJump = uiSafe(function() return TabCombat:Toggle({ Title = "Smart Jump + Dash vs Multi", Value = Config.AutoMultiJump, Callback = function(v) Config.AutoMultiJump = v; scheduleAutoSave() end }) end)
+Controls.JumpCooldown = uiSafe(function() return TabCombat:Slider({ Title = "Jump / Geppo Interval (s)", Value = { Min = 0.18, Max = 1.0, Default = Config.JumpCooldown }, Step = 0.02, Callback = function(v) Config.JumpCooldown = v; scheduleAutoSave() end }) end)
+Controls.AirFloatAssist = uiSafe(function() return TabCombat:Toggle({ Title = "Air Float / Geppo Assist", Value = Config.AirFloatAssist, Callback = function(v) Config.AirFloatAssist = v; scheduleAutoSave() end }) end)
 Controls.DashHealthThreshold = uiSafe(function() return TabCombat:Slider({ Title = "Smart Dash HP %", Value = { Min = 15, Max = 85, Default = Config.DashHealthThreshold }, Step = 5, Callback = function(v) Config.DashHealthThreshold = v; scheduleAutoSave() end }) end)
 
 Controls.AutoCombo = uiSafe(function() return TabCombo:Toggle({ Title = "Enable Smart Auto Combo", Value = Config.AutoCombo, Callback = function(v) Config.AutoCombo = v; State.ComboStepIdx = 1; scheduleAutoSave() end }) end)
@@ -929,9 +1008,11 @@ Controls.SilentAimPrediction = uiSafe(function() return TabSkills:Slider({ Title
 Controls.HitboxExpander = uiSafe(function() return TabSkills:Toggle({ Title = "Hitbox Expander", Value = Config.HitboxExpander, Callback = function(v) Config.HitboxExpander = v; if not v then restoreHitboxes() end; scheduleAutoSave() end }) end)
 Controls.HitboxSize = uiSafe(function() return TabSkills:Slider({ Title = "Hitbox Size", Value = { Min = 4, Max = 35, Default = Config.HitboxSize }, Step = 1, Callback = function(v) Config.HitboxSize = v; scheduleAutoSave() end }) end)
 Controls.AutoSkill = uiSafe(function() return TabSkills:Toggle({ Title = "Auto Skill", Value = Config.AutoSkill, Callback = function(v) Config.AutoSkill = v; scheduleAutoSave() end }) end)
-Controls.SkillMode = uiSafe(function() return TabSkills:Dropdown({ Title = "Skill Mode", Values = { "Cycle All", "Single Key" }, Value = Config.SkillMode, Callback = function(v) Config.SkillMode = unpackDropVal(v); scheduleAutoSave() end }) end)
+Controls.SkillMode = uiSafe(function() return TabSkills:Dropdown({ Title = "Skill Mode", Values = { "Smart Priority", "Cycle All", "Single Key" }, Value = Config.SkillMode, Callback = function(v) Config.SkillMode = unpackDropVal(v); scheduleAutoSave() end }) end)
 Controls.SelectedSkillKey = uiSafe(function() return TabSkills:Dropdown({ Title = "Single Skill Key", Values = SkillKeys, Value = Config.SelectedSkillKey, Callback = function(v) Config.SelectedSkillKey = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.SkillInterval = uiSafe(function() return TabSkills:Slider({ Title = "Skill Interval (s)", Value = { Min = 0.25, Max = 3.0, Default = Config.SkillInterval }, Step = 0.05, Callback = function(v) Config.SkillInterval = v; scheduleAutoSave() end }) end)
+Controls.SkillInterval = uiSafe(function() return TabSkills:Slider({ Title = "Skill Interval (s)", Value = { Min = 0.18, Max = 3.0, Default = Config.SkillInterval }, Step = 0.05, Callback = function(v) Config.SkillInterval = v; scheduleAutoSave() end }) end)
+Controls.SkillSmartAim = uiSafe(function() return TabSkills:Toggle({ Title = "Smart Skill Range Filter", Value = Config.SkillSmartAim, Callback = function(v) Config.SkillSmartAim = v; scheduleAutoSave() end }) end)
+Controls.SkillHoldCharged = uiSafe(function() return TabSkills:Toggle({ Title = "Hold Charged Skills (X/C/V)", Value = Config.SkillHoldCharged, Callback = function(v) Config.SkillHoldCharged = v; scheduleAutoSave() end }) end)
 Controls.TargetHighlight = uiSafe(function() return TabSkills:Toggle({ Title = "Target Highlight", Value = Config.TargetHighlight, Callback = function(v) Config.TargetHighlight = v; if not v then updateTargetHighlight(nil) end; scheduleAutoSave() end }) end)
 Controls.PlayerESP = uiSafe(function() return TabSkills:Toggle({ Title = "Player ESP (Unlimited)", Value = Config.PlayerESP, Callback = function(v) Config.PlayerESP = v; updateESP(); scheduleAutoSave() end }) end)
 Controls.ESPShowAllies = uiSafe(function() return TabSkills:Toggle({ Title = "Show Allies in Player ESP", Value = Config.ESPShowAllies, Callback = function(v) Config.ESPShowAllies = v; updateESP(); scheduleAutoSave() end }) end)
@@ -986,7 +1067,8 @@ if LP then addConn(LP.Idled:Connect(function() if State.Running and Config.AntiA
 
 local function clearCombatLocksOnDeath()
 	State.CurrentTarget = nil; State.LockedCamTarget = nil; State.CamTargetLockUntil = 0; State.ActiveRival = nil; State.TargetName = "None"
-	State.LastDamageTime = 0; State.KenUntil = 0; State.InCombat = false
+	State.LastDamageTime = 0; State.KenUntil = 0; State.InCombat = false; State.AirJumpCount = 0
+	table.clear(State.SkillCooldownUntil)
 	State.DeadLockUntil = tick() + 3.0
 	table.clear(State.ThreatMap); restoreHitboxes(); updateTargetHighlight(nil)
 end
@@ -1081,7 +1163,10 @@ spawnLoop(function()
 					local target = top.model; State.CurrentTarget = target; State.TargetName = target.Name
 					State.TargetDist = math.floor(top.dist * 10 + 0.5) / 10; State.TargetHP = math.floor(top.hum.Health + 0.5); State.TargetFrozen = top.frozen
 					updateTargetHighlight(target, top.isRival)
-					if Config.AutoMultiJump and #targets >= 2 then doSmartJump(); if #targets >= 3 or top.dist < 22 then doSmartGameDash("MULTI", target) end end
+					if Config.AutoMultiJump and #targets >= 2 then
+						doSmartJump(target)
+						if #targets >= 3 or top.dist < 22 then doSmartGameDash("MULTI", target) end
+					end
 					if Config.AutoFlashStepBehind or (Config.AutoPunishFrozen and top.frozen) then doFlashStepBehind(target) end
 					if Config.AutoSmartDash then
 						local hpPct = (hum.Health / math.max(hum.MaxHealth, 1)) * 100
@@ -1100,9 +1185,8 @@ spawnLoop(function()
 							else State.NextComboAt = tick() + 0.05 end
 						end
 					elseif Config.AutoSkill and (tick() - State.LastSkill >= Config.SkillInterval) then
-						local k = Config.SelectedSkillKey
-						if Config.SkillMode == "Cycle All" then for _ = 1, #SkillKeys do local cand = SkillKeys[State.SkillIdx]; State.SkillIdx = (State.SkillIdx % #SkillKeys) + 1; if isSkillReady(cand) then k = cand; break end end end
-						if isSkillReady(k) and triggerBloxSkill(k, nil, target) then State.LastSkill = tick(); State.Status = "SKILL [" .. tostring(k) .. "]" end
+						local k = pickNextAutoSkill(top.dist, top.frozen)
+						if k and triggerBloxSkill(k, nil, target) then State.LastSkill = tick(); State.Status = "SKILL [" .. tostring(k) .. "]" end
 					end
 				else updateTargetHighlight(nil); State.CurrentTarget = nil; State.TargetName = "None"; State.TargetDist = 0; State.TargetHP = 0; State.TargetFrozen = false; State.Status = "STANDBY" end
 			end
