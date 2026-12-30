@@ -140,7 +140,7 @@ local TargetConfig = {
 	},
 	SkillModes = { "Cycle All", "Single Selected" },
 	ParryModes = { "Instant", "Timed" },
-	TargetPriorities = { "Closest", "LowestHP" },
+	TargetPriorities = { "Closest", "LowestHP", "ThreatFirst" },
 	TargetModes = { "NPC", "Player", "Both" },
 	Themes = { "Dark", "Rose", "Emerald", "Amber", "Violet", "Light" },
 	Paths = {
@@ -161,7 +161,7 @@ local TargetConfig = {
 	Attributes = {
 		Currency = "Currency", Energy = "Energy", MaxEnergy = "MaxEnergy", Subrole = "Subrole", Race = "Race",
 		FishSpecies = "FishSpecies", Attacking = "Attacking", IsAttacking = "IsAttacking",
-		Blocking = "Blocking", GuardBroken = "GuardBroken",
+		Blocking = "Blocking", GuardBroken = "GuardBroken", Stunned = "Stunned",
 	},
 	CombatData = {
 		HitTimes = {
@@ -631,7 +631,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- AKILLI SAVUNMA + MESAFE + STAMINA YÖNETİMİ
+-- AKILLI SAVUNMA + MESAFE + STAMINA + COUNTER ZİNCİRİ
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -789,6 +789,13 @@ local function getHeldWeapon(autoEquip)
 	return nil
 end
 
+local function isSelfStunned(char)
+	if not char then return false end
+	if char:GetAttribute(TargetConfig.Attributes.Stunned) == true then return true end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	return hum and hum.PlatformStand or false
+end
+
 local function getEnergyPct()
 	local st = LP.Character and LP.Character:FindFirstChild(TargetConfig.Paths.StatsFolder)
 	if not st then return nil end
@@ -812,11 +819,10 @@ local function stepSmartSprint()
 	end
 	local char = LP.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 or State.Blocking then
+	if not hum or hum.Health <= 0 or State.Blocking or isSelfStunned(char) then
 		if State.Sprinting then setSprintState(false) end
 		return
 	end
-	-- Stamina yönetimi: enerji %25 altındaysa koşuyu kes, yenilenmesini koru
 	if not hasEnoughCombatEnergy(TargetConfig.Defaults.MinCombatEnergyPct) then
 		if State.Sprinting then setSprintState(false) end
 		return
@@ -865,7 +871,7 @@ local function isEnemyBlockingState(char)
 end
 
 local function doBlock(dur, targetChar)
-	if not State.Running then return false end
+	if not State.Running or isSelfStunned(LP.Character) then return false end
 	if not hasCharacterWeapon(LP.Character) then
 		releaseBlock()
 		return false
@@ -921,6 +927,7 @@ end
 local function doParry(targetChar, holdOverride)
 	local now = os.clock()
 	if now - State.LastParry < TargetConfig.Defaults.ParryCooldown then return false end
+	if isSelfStunned(LP.Character) then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
 	if targetChar and not hasCharacterWeapon(targetChar) then return false end
 	if targetChar and State.ParriedUntil[targetChar] and now < State.ParriedUntil[targetChar] then return false end
@@ -934,7 +941,7 @@ local function doParry(targetChar, holdOverride)
 	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.32, 0.20, 0.55)
 	if doBlock(hold, targetChar) then
 		State.LastParry = os.clock()
-		State.CounterUntil = State.LastParry + 0.60
+		State.CounterUntil = State.LastParry + 0.65
 		State.ComboCount = 0
 		if targetChar then State.ParriedUntil[targetChar] = State.LastParry + 0.22 end
 		State.Status = Config.SilentBlock and "SILENT PARRY!" or "PARRY!"
@@ -949,11 +956,10 @@ local function doSmartDash(isManual, reasonTag, isEvade)
 	if not State.Running or (now - State.LastDash) < cd then return false end
 
 	if not isManual then
-		-- Kılıç kontrolü: elde kılıç yoksa dash harcama
+		if isSelfStunned(LP.Character) then return false end
 		if not hasCharacterWeapon(LP.Character) then return false end
 
 		local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
-		-- Stamina yönetimi: enerji >= %25 olmalı (kritik kaçış / guard broken hariç)
 		if not guardBroken and not isEvade and not hasEnoughCombatEnergy(TargetConfig.Defaults.MinCombatEnergyPct) then
 			return false
 		end
@@ -980,7 +986,7 @@ end
 
 local function doHeavy()
 	local now = os.clock()
-	if not State.Running or State.Blocking or (now - State.LastHeavy) < 0.55 then return false end
+	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastHeavy) < 0.55 then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
 	if not State.TouchBtns.Heavy then refreshTouchButtons() end
 	local sent = false
@@ -1003,7 +1009,7 @@ end
 
 local function doLight()
 	local now = os.clock()
-	if not State.Running or State.Blocking or (now - State.LastLight) < 0.22 then return false end
+	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastLight) < 0.22 then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
 	local sent = false
 	if CombatRemote and pcall(function() CombatRemote:FireServer("Light") end) then sent = true end
@@ -1112,8 +1118,8 @@ end
 local function engageGuardForEnemy(eChar, hitSec)
 	if not State.Running or not eChar or not eChar.Parent or not isAlive(eChar) then return false end
 	if not isTargetAllowed(eChar) then return false end
+	if isSelfStunned(LP.Character) then return false end
 
-	-- Kılıç kontrolü: hem kendi hem düşman elinde silah yoksa asla blok/parry/dash harcama
 	if not hasCharacterWeapon(LP.Character) then
 		releaseBlock()
 		return false
@@ -1131,7 +1137,6 @@ local function engageGuardForEnemy(eChar, hitSec)
 
 	if not inGuardRange then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
-		-- Takip menzili (MeleeRange + 4 ile DetectionRange arası) ve enerji >= %25 ise mesafe kapatma dash'i
 		local chaseMin = (tonumber(Config.MeleeRange) or 11.5) + 4
 		if dist >= chaseMin and dist <= Config.DetectionRange and (Config.AutoSmartDash or Config.DashOnAttack) then
 			return doSmartDash(false, "DASH GAP", false)
@@ -1146,7 +1151,6 @@ local function engageGuardForEnemy(eChar, hitSec)
 	local posture = getOwnPostureRatio()
 	local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
 
-	-- Posture kritikse (>= %78) veya guard kırıldıysa kaçış dash'i at
 	if guardBroken or posture >= TargetConfig.Defaults.CriticalPostureRatio then
 		if Config.AutoSmartDash or Config.DashOnAttack then
 			return doSmartDash(false, "DASH EVADE", true)
@@ -1198,7 +1202,6 @@ local function scheduleEnemy(eChar, trk)
 	local nm = (trk.Animation.Name or "") .. " " .. (trk.Name or "")
 	if hasAny(nm, cd.NonCombatAnimWords) then return end
 
-	-- Feint gelirse bloğu iptal edip kaçış dash'i at
 	if cd.FeintIds[id] then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
 		if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash(false, "FEINT DASH", true) end
@@ -1253,8 +1256,7 @@ local function scheduleEnemy(eChar, trk)
 			State.TrackCooldowns[trk] = nil
 			if State.ThreatUntil[eChar] and os.clock() >= (State.ThreatUntil[eChar] - 0.12) then
 				State.ThreatUntil[eChar] = nil
-				-- Saldırı bittiği anda kısa counter penceresi aç
-				State.CounterUntil = math.max(State.CounterUntil, os.clock() + 0.50)
+				State.CounterUntil = math.max(State.CounterUntil, os.clock() + 0.55)
 			end
 		end))
 	end
@@ -1348,10 +1350,9 @@ local function attachEnemy(c)
 				end
 				engageGuardForEnemy(c, 0.24)
 			else
-				-- Düşman saldırıyı bitirdiğinde counter penceresi aç
 				if State.ThreatUntil[c] then
 					State.ThreatUntil[c] = nil
-					State.CounterUntil = math.max(State.CounterUntil, os.clock() + 0.50)
+					State.CounterUntil = math.max(State.CounterUntil, os.clock() + 0.55)
 				end
 			end
 		end
@@ -2071,7 +2072,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (Akıllı Savunma + Mesafe + Stamina + Counter Kombo)
+-- SWEEP & COMBAT STEP (Risk-Skorlu Hedef + Guard Break Zinciri + Silent Parry)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -2104,7 +2105,12 @@ local function stepCombat()
 		return
 	end
 
-	-- Kılıç kontrolü: elde geçerli silah yoksa blok/parry/dash harcama
+	if isSelfStunned(lc) then
+		if State.Blocking then releaseBlock() end
+		State.Status = "STUNNED"
+		return
+	end
+
 	local heldWeapon = getHeldWeapon(Config.AutoEquipWeapon)
 	if heldWeapon == nil then
 		if State.Blocking then releaseBlock() end
@@ -2126,10 +2132,12 @@ local function stepCombat()
 	local guardRange = getGuardRange()
 	local chaseMin = meleeRange + 4
 	local bestC, bestD, bestRoot = nil, detRange, nil
+	local bestScore = -math.huge
 	local bestHp = math.huge
-	local isLowestHp = Config.TargetPriority == "LowestHP"
+	local prio = Config.TargetPriority
 	local anyThreatActive = false
 	local wantGuard = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack
+	local highPingFallback = State.PingMs > 180 and wantGuard
 
 	for i = 1, #State.NPCs do
 		local c = State.NPCs[i]
@@ -2140,8 +2148,18 @@ local function stepCombat()
 				if inRange then
 					local refs = State.NPCRefs[c]
 					local hum = refs and refs.Hum
-					-- Düşmanın elinde silah yoksa asla blok/parry/dash harcama
 					local enemyHasSword = hasCharacterWeapon(c) ~= nil
+					if highPingFallback and hum and enemyHasSword and d <= guardRange then
+						for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
+							if trk.IsPlaying and trk.Animation then
+								local aid = extId(trk.Animation.AnimationId)
+								if not TargetConfig.CombatData.IgnoreAnimIds[aid] and not TargetConfig.CombatData.BlkIds[aid] then
+									scheduleEnemy(c, trk)
+								end
+							end
+						end
+					end
+
 					local atk = enemyHasSword and isEnemyAttackingState(c) or false
 
 					if wantGuard then
@@ -2156,7 +2174,6 @@ local function stepCombat()
 							if State.BlockTarget == c then
 								releaseBlock(c)
 							end
-							-- Takip menzili (MeleeRange + 4 ile DetectionRange arası) ve enerji >= %25 ise mesafe kapatma dash'i
 							if enemyHasSword and (Config.AutoSmartDash or Config.DashOnAttack) then
 								if d >= chaseMin and d <= detRange and isEnemyFacingMe(lr, er, d) then
 									doSmartDash(false, "DASH GAP", false)
@@ -2165,15 +2182,25 @@ local function stepCombat()
 						end
 					end
 
-					if isLowestHp then
+					local isBetter = false
+					if prio == "LowestHP" then
 						local hp = hum and hum.Health or math.huge
 						if hp < bestHp then
 							bestHp = hp
-							bestC = c
-							bestD = d
-							bestRoot = er
+							isBetter = true
+						end
+					elseif prio == "ThreatFirst" then
+						local score = (detRange - d)
+						if atk then score += 35 end
+						if enemyHasSword then score += 12 end
+						if score > bestScore then
+							bestScore = score
+							isBetter = true
 						end
 					elseif d < bestD then
+						isBetter = true
+					end
+					if isBetter then
 						bestD = d
 						bestC = c
 						bestRoot = er
@@ -2201,7 +2228,6 @@ local function stepCombat()
 		local enemyAtk = isEnemyAttackingState(bestC)
 		local enemyBlocking = isEnemyBlockingState(bestC)
 
-		-- Saldırı bitiminde (CounterUntil penceresinde) otomatik kritik Heavy + M1 kombosu
 		if bestD <= meleeRange then
 			faceTargetSmooth(lr, bestRoot)
 			if not enemyAtk or now < State.CounterUntil then
@@ -2209,7 +2235,7 @@ local function stepCombat()
 				local wantHeavy = Config.AutoHeavy
 					or (Config.SmartCombat and (inCounter or enemyBlocking or State.ComboCount >= 3))
 				if wantHeavy and doHeavy() then
-					-- Kritik Heavy vuruşu atıldı
+					-- Guard break veya counter ağır saldırı yapıldı
 				elseif Config.AutoLight or (Config.SmartCombat and not enemyAtk and not enemyBlocking) then
 					doLight()
 				end
