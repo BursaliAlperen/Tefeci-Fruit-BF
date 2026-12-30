@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (V6 SKILL-ONLY • NO KILL AURA • SAVE/LOAD • COMBO • 0MS LOCK)
+-- TEFECİ HUB • BLOX FRUITS (V7 SKILL SPAM • NO KILL AURA • SAVE/LOAD • COMBO • 0MS LOCK)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -128,6 +128,7 @@ local Config = {
 	SilentCamTurn = true, CamTurnDeadzone = 0.995, FaceTargetOnSkill = true, InstantCamSnap = true,
 	DynamicCamLock = true, CamSmoothness = 0.85, CamLockOnlyInCombat = false,
 	AutoSkill = true, SkillMode = "Smart Priority", SelectedSkillKey = "Z", SkillInterval = 0.28, SkillSmartAim = false, SkillHoldCharged = true,
+	SkillSpam = true, SkillSpamBurstAll = true, SkillSpamIncludeM1 = true, SkillSpamInterval = 0.10,
 	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = true, HakiCheckInterval = 0.65,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
@@ -150,7 +151,7 @@ local State = {
 	CachedTargets = {}, LastTargetCache = 0,
 	Fps = 60, PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, DashDirSign = 1, LastJump = 0, AirJumpCount = 0,
 	LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
-	LastSkill = 0, SkillIdx = 1, SkillCooldownUntil = {}, ComboStepIdx = 1, NextComboAt = 0, ComboStallCount = 0, DetectedLoadout = "Auto",
+	LastSkill = 0, LastSpam = 0, SpamIdx = 1, SkillIdx = 1, SkillCooldownUntil = {}, ComboStepIdx = 1, NextComboAt = 0, ComboStallCount = 0, DetectedLoadout = "Auto",
 	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.34, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	LastHeartbeatScan = 0, MouseHooked = false, HighlightObj = nil, FriendCache = {}, AllyCache = {},
@@ -569,7 +570,7 @@ local function setupDynamicCamLock()
 		if not target or not isAlive(target) then return end
 		State.CurrentTarget = target
 
-		local inCombat = (target == State.ActiveRival) or (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill)
+		local inCombat = (target == State.ActiveRival) or (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill or Config.SkillSpam)
 		if Config.CamLockOnlyInCombat and not inCombat then return end
 
 		local cam, pred = Workspace.CurrentCamera, getPredictedTargetCF(target)
@@ -804,13 +805,12 @@ local function isSkillReady(keyStr, toolType)
 	return true
 end
 
--- NORMAL TEK HEDEF SALDIRISI (KILL AURA / REMOTE SPAM YOK)
 local function performNormalAttack(targetChar, forceToolType)
 	if not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return end
 	local now = tick()
-	if now - State.LastAttack < 0.24 then return end
+	if now - State.LastAttack < 0.20 then return end
 	State.LastAttack = now
 	markCombatThreat(targetChar, 12, false)
 	local tool = equipSelectedWeapon(forceToolType)
@@ -827,7 +827,7 @@ local function isSkillInEffectiveRange(keyStr, dist, frozen)
 	return dist <= 68
 end
 
-local function triggerBloxSkill(keyName, forceToolType, targetChar)
+local function triggerBloxSkill(keyName, forceToolType, targetChar, fastSpam)
 	if not State.Running or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return false end
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return false end
@@ -837,8 +837,8 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	local kc = SkillKeyCodes[keyStr]; if not kc then return false end
 	local equipped = equipSelectedWeapon(forceToolType)
 	local toolTag = forceToolType or (equipped and equipped.Name) or Config.WeaponType
-	local holdTime = (Config.SkillHoldCharged and ChargedSkills[keyStr]) and 0.22 or 0.08
-	State.SkillCooldownUntil[tostring(toolTag) .. "_" .. keyStr] = tick() + 0.36
+	local holdTime = fastSpam and 0.03 or ((Config.SkillHoldCharged and ChargedSkills[keyStr]) and 0.20 or 0.07)
+	State.SkillCooldownUntil[tostring(toolTag) .. "_" .. keyStr] = tick() + (fastSpam and 0.14 or 0.36)
 	snapCharacterToTarget(targetChar)
 	pressKey(kc, holdTime)
 	refreshSkillButtonsCache()
@@ -849,6 +849,40 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	end
 	if equipped then pcall(function() equipped:Activate() end) end
 	return true
+end
+
+local function runPvPSkillSpam(targetChar)
+	if not Config.SkillSpam or not isAlive(targetChar) then return false end
+	local now = tick()
+	local interval = tonumber(Config.SkillSpamInterval) or 0.10
+	if (now - State.LastSpam) < interval then return false end
+	State.LastSpam = now
+
+	local curTool = LP and LP.Character and LP.Character:FindFirstChildOfClass("Tool")
+	local toolTag = (curTool and curTool.Name) or Config.WeaponType
+	local fired = false
+
+	if Config.SkillSpamBurstAll then
+		for _, k in ipairs(SkillKeys) do
+			if isSkillReady(k, toolTag) then
+				triggerBloxSkill(k, nil, targetChar, true)
+				fired = true
+			end
+		end
+		if Config.SkillSpamIncludeM1 then
+			performNormalAttack(targetChar)
+			fired = true
+		end
+	else
+		local pool = { "Z", "X", "C", "V", "F" }
+		if Config.SkillSpamIncludeM1 then table.insert(pool, "M1") end
+		local k = pool[State.SpamIdx]
+		State.SpamIdx = (State.SpamIdx % #pool) + 1
+		fired = triggerBloxSkill(k, nil, targetChar, true)
+	end
+
+	if fired then State.Status = "SKILL SPAM [Z/X/C/V/F]" end
+	return fired
 end
 
 local function pickNextAutoSkill(dist, frozen)
@@ -1169,7 +1203,7 @@ end
 
 -- WINDUI WINDOW
 local function uiSafe(fn) local ok, res = pcall(fn); return ok and res or nil end
-local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • V6 SKILL-ONLY", Icon = "sword", Author = "No Kill Aura • Save/Load • Combo • 0ms Lock", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • V7 SKILL SPAM", Icon = "sword", Author = "PvP Skill Spam • No Kill Aura • Save/Load • 0ms Lock", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
 local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
 local TabSkills = Window:Tab({ Title = "Aim & ESP", Icon = "crosshair" })
@@ -1181,16 +1215,21 @@ local StatusPara = uiSafe(function() return TabCombat:Paragraph({ Title = "Comba
 local HakiPara   = uiSafe(function() return TabHaki:Paragraph({ Title = "Haki & Race Status", Desc = "Buso: OFF | V3: OFF | V4: OFF" }) end)
 Controls.ComboPreview = uiSafe(function() return TabCombo:Paragraph({ Title = "Active Smart Combo", Desc = "" }) end)
 
-uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable Skill PvP", Callback = function()
-	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true; Config.SilentAim = true
-	Config.SilentCamTurn = true; Config.AutoCombo = true; Config.AutoSkill = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true
+uiSafe(function() TabCombat:Button({ Title = "⚡ Quick Enable Skill Spam PvP", Callback = function()
+	Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.SkillSpam = true; Config.SkillSpamBurstAll = true
+	Config.SilentAim = true; Config.SilentCamTurn = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true
 	Config.AutoRaceV4 = true; Config.TargetType = "Players"
-	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "SilentCamTurn", "AutoCombo", "AutoSkill", "AutoSmartDash", "AutoMultiJump", "AutoRaceV4" }) do
+	for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "SkillSpam", "SkillSpamBurstAll", "SilentAim", "SilentCamTurn", "AutoSmartDash", "AutoMultiJump", "AutoRaceV4" }) do
 		if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end
 	end
 	if Controls.TargetType and Controls.TargetType.Select then pcall(function() Controls.TargetType:Select("Players") end) end
-	scheduleAutoSave(); WindUI:Notify({ Title = "PvP Mode", Content = "Skill Combo + Lock + V4 ON!", Duration = 2.5 })
+	scheduleAutoSave(); WindUI:Notify({ Title = "PvP Mode", Content = "PvP Skill Spam + Lock + V4 ON!", Duration = 2.5 })
 end }) end)
+
+Controls.SkillSpam = uiSafe(function() return TabCombat:Toggle({ Title = "PvP Skill Spam (Z/X/C/V/F)", Value = Config.SkillSpam, Callback = function(v) Config.SkillSpam = v; scheduleAutoSave() end }) end)
+Controls.SkillSpamBurstAll = uiSafe(function() return TabCombat:Toggle({ Title = "Burst All Ready Keys Together", Value = Config.SkillSpamBurstAll, Callback = function(v) Config.SkillSpamBurstAll = v; scheduleAutoSave() end }) end)
+Controls.SkillSpamIncludeM1 = uiSafe(function() return TabCombat:Toggle({ Title = "Include M1 In Spam", Value = Config.SkillSpamIncludeM1, Callback = function(v) Config.SkillSpamIncludeM1 = v; scheduleAutoSave() end }) end)
+Controls.SkillSpamInterval = uiSafe(function() return TabCombat:Slider({ Title = "Skill Spam Interval (s)", Value = { Min = 0.04, Max = 0.60, Default = Config.SkillSpamInterval }, Step = 0.02, Callback = function(v) Config.SkillSpamInterval = v; scheduleAutoSave() end }) end)
 
 Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end }) end)
 Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil; State.LockedCamTarget = nil end; scheduleAutoSave() end }) end)
@@ -1399,13 +1438,15 @@ spawnLoop(function()
 					if Config.AutoAttack then
 						performNormalAttack(target)
 					end
+					local isPvPTarget = top.isPlayer == true
+					local didSpam = (isPvPTarget and (State.InPvP or Config.AutoEnablePvP)) and runPvPSkillSpam(target) or false
 					local didCombo = false
-					if Config.AutoCombo and #State.ComboSteps > 0 and (not Config.ComboOnlyFrozen or top.frozen) then
+					if (not didSpam) and Config.AutoCombo and #State.ComboSteps > 0 and (not Config.ComboOnlyFrozen or top.frozen) then
 						if tick() >= State.NextComboAt then
 							local step = State.ComboSteps[State.ComboStepIdx]
 							State.ComboStepIdx = (State.ComboStepIdx % #State.ComboSteps) + 1
 							if step and isSkillReady(step.Key, step.Tool) then
-								didCombo = triggerBloxSkill(step.Key, step.Tool, target)
+								didCombo = triggerBloxSkill(step.Key, step.Tool, target, false)
 								State.NextComboAt = tick() + (tonumber(step.Delay) or 0.34)
 								State.ComboStallCount = 0
 								State.Status = "COMBO [" .. step.Tool .. " " .. step.Key .. "]"
@@ -1415,9 +1456,9 @@ spawnLoop(function()
 							end
 						end
 					end
-					if Config.AutoSkill and (not didCombo) and (State.ComboStallCount >= 2 or not Config.AutoCombo) and (tick() - State.LastSkill >= Config.SkillInterval) then
+					if (not didSpam) and Config.AutoSkill and (not didCombo) and (State.ComboStallCount >= 2 or not Config.AutoCombo) and (tick() - State.LastSkill >= Config.SkillInterval) then
 						local k = pickNextAutoSkill(top.dist, top.frozen)
-						if k and triggerBloxSkill(k, nil, target) then State.LastSkill = tick(); State.Status = "SKILL [" .. k .. "]" end
+						if k and triggerBloxSkill(k, nil, target, false) then State.LastSkill = tick(); State.Status = "SKILL [" .. k .. "]" end
 					end
 				else
 					State.Status = "STANDBY"; State.TargetHP = 0; State.TargetFrozen = false
