@@ -1,4 +1,4 @@
--- TEFECİ HUB • BLOX FRUITS (V2 ENHANCED • SWORD+FRUIT+MELEE COMBO • PING PREDICTION • 0-ERROR)
+-- TEFECİ HUB • BLOX FRUITS (V4 INSTANT LOCK • GUARANTEED BACK FLASH STEP • ZERO-LAG)
 local CoreGui = game:GetService("CoreGui")
 local HttpService = game:GetService("HttpService")
 local Lighting = game:GetService("Lighting")
@@ -81,55 +81,54 @@ end
 local LangOptions = { "Auto (" .. detectSystemLocale() .. ")" }
 for _, l in ipairs(Languages) do table.insert(LangOptions, string.format("%s %s (%s)", l.Flag, l.Name, l.Code)) end
 
--- MEYVE, KILIÇ VE DÖVÜŞ STİLİ META KOMBO ŞABLONLARI
 local FruitOpeners = {
-	ice = { { "V", 0.52 }, { "C", 0.42 }, { "Z", 0.35 } },
-	dough = { { "V", 0.48 }, { "X", 0.44 }, { "C", 0.38 } },
-	kitsune = { { "C", 0.38 }, { "X", 0.38 }, { "Z", 0.34 } },
-	portal = { { "Z", 0.40 }, { "X", 0.36 } },
-	rumble = { { "X", 0.44 }, { "V", 0.48 }, { "C", 0.38 }, { "Z", 0.34 } },
-	leopard = { { "Z", 0.36 }, { "X", 0.36 }, { "C", 0.36 } },
-	["t-rex"] = { { "Z", 0.38 }, { "C", 0.40 }, { "X", 0.36 } },
-	light = { { "V", 0.46 }, { "X", 0.38 }, { "C", 0.36 }, { "Z", 0.34 } },
-	magma = { { "V", 0.46 }, { "Z", 0.38 }, { "C", 0.38 } },
-	venom = { { "C", 0.40 }, { "X", 0.38 }, { "Z", 0.34 } },
-	spirit = { { "V", 0.46 }, { "C", 0.40 }, { "X", 0.36 } },
-	control = { { "Z", 0.36 }, { "C", 0.40 }, { "X", 0.38 } },
-	buddha = { { "Z", 0.40 } },
+	ice = { { "V", 0.45 }, { "C", 0.36 }, { "Z", 0.30 } },
+	dough = { { "V", 0.42 }, { "X", 0.38 }, { "C", 0.34 } },
+	kitsune = { { "C", 0.34 }, { "X", 0.34 }, { "Z", 0.30 } },
+	portal = { { "Z", 0.36 }, { "X", 0.32 } },
+	rumble = { { "X", 0.38 }, { "V", 0.42 }, { "C", 0.34 }, { "Z", 0.30 } },
+	leopard = { { "Z", 0.32 }, { "X", 0.32 }, { "C", 0.32 } },
+	["t-rex"] = { { "Z", 0.34 }, { "C", 0.36 }, { "X", 0.32 } },
+	light = { { "V", 0.40 }, { "X", 0.34 }, { "C", 0.32 }, { "Z", 0.30 } },
+	magma = { { "V", 0.40 }, { "Z", 0.34 }, { "C", 0.34 } },
+	venom = { { "C", 0.36 }, { "X", 0.34 }, { "Z", 0.30 } },
+	spirit = { { "V", 0.40 }, { "C", 0.36 }, { "X", 0.32 } },
+	control = { { "Z", 0.32 }, { "C", 0.36 }, { "X", 0.34 } },
+	buddha = { { "Z", 0.36 } },
 }
 local SwordBridges = {
-	["cursed dual katana"] = { { "Z", 0.36 }, { "X", 0.40 } },
-	cdk = { { "Z", 0.36 }, { "X", 0.40 } },
-	["shark anchor"] = { { "X", 0.38 }, { "Z", 0.36 } },
-	["gravity cane"] = { { "Z", 0.38 }, { "X", 0.36 } },
-	["spikey trident"] = { { "X", 0.38 }, { "Z", 0.35 } },
-	["dragon trident"] = { { "X", 0.38 }, { "Z", 0.35 } },
-	["dark blade"] = { { "X", 0.38 }, { "Z", 0.35 } },
-	["true triple katana"] = { { "X", 0.38 }, { "Z", 0.35 } },
-	ttk = { { "X", 0.38 }, { "Z", 0.35 } },
+	["cursed dual katana"] = { { "Z", 0.32 }, { "X", 0.36 } },
+	cdk = { { "Z", 0.32 }, { "X", 0.36 } },
+	["shark anchor"] = { { "X", 0.34 }, { "Z", 0.32 } },
+	["gravity cane"] = { { "Z", 0.34 }, { "X", 0.32 } },
+	["spikey trident"] = { { "X", 0.34 }, { "Z", 0.30 } },
+	["dragon trident"] = { { "X", 0.34 }, { "Z", 0.30 } },
+	["dark blade"] = { { "X", 0.34 }, { "Z", 0.30 } },
+	["true triple katana"] = { { "X", 0.34 }, { "Z", 0.30 } },
+	ttk = { { "X", 0.34 }, { "Z", 0.30 } },
 }
 local StyleFinishers = {
-	godhuman = { { "Z", 0.36 }, { "C", 0.40 }, { "X", 0.36 }, { "M1", 0.25 } },
-	sanguine = { { "Z", 0.38 }, { "C", 0.38 }, { "X", 0.36 }, { "M1", 0.25 } },
-	["dragon talon"] = { { "X", 0.38 }, { "Z", 0.38 }, { "C", 0.42 }, { "M1", 0.25 } },
-	["electric claw"] = { { "C", 0.38 }, { "Z", 0.36 }, { "X", 0.38 }, { "M1", 0.25 } },
-	["sharkman karate"] = { { "Z", 0.36 }, { "X", 0.38 }, { "C", 0.40 }, { "M1", 0.25 } },
-	["death step"] = { { "C", 0.38 }, { "Z", 0.36 }, { "X", 0.38 }, { "M1", 0.25 } },
-	superhuman = { { "Z", 0.36 }, { "C", 0.38 }, { "X", 0.36 }, { "M1", 0.25 } },
+	godhuman = { { "Z", 0.32 }, { "C", 0.36 }, { "X", 0.32 }, { "M1", 0.20 } },
+	sanguine = { { "Z", 0.34 }, { "C", 0.34 }, { "X", 0.32 }, { "M1", 0.20 } },
+	["dragon talon"] = { { "X", 0.34 }, { "Z", 0.34 }, { "C", 0.38 }, { "M1", 0.20 } },
+	["electric claw"] = { { "C", 0.34 }, { "Z", 0.32 }, { "X", 0.34 }, { "M1", 0.20 } },
+	["sharkman karate"] = { { "Z", 0.32 }, { "X", 0.34 }, { "C", 0.36 }, { "M1", 0.20 } },
+	["death step"] = { { "C", 0.34 }, { "Z", 0.32 }, { "X", 0.34 }, { "M1", 0.20 } },
+	superhuman = { { "Z", 0.32 }, { "C", 0.34 }, { "X", 0.32 }, { "M1", 0.20 } },
 }
 
 local Config = {
 	Language = LangOptions[1], AutoEnablePvP = false, AutoAttack = false, KillAura = false, SmartRivalLock = true,
-	WeaponType = "Melee", TargetType = "Players", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 100,
+	WeaponType = "Melee", TargetType = "Players", PrioritizePlayers = true, TargetPriority = "Closest", AttackRange = 120,
 	AutoPunishFrozen = true, AutoCombo = false, ComboOnlyFrozen = false, AutoGenComboOnLoad = true, ComboData = "[]",
-	AutoFlashStepBehind = false, FlashStepDist = 4.5,
+	AutoFlashStepBehind = true, FlashStepDist = 5.0, FlashStepCooldown = 0.85, FlashStepHardTP = true,
 	AutoSmartDash = true, DashCooldown = 0.42, DashImpulse = 26, DashStrafeFlip = true,
 	AutoMultiJump = true, JumpCooldown = 0.34, AirFloatAssist = true, DashHealthThreshold = 50,
 	HitboxExpander = false, HitboxSize = 12, SilentAim = true, SilentAimPrediction = 0.14, AutoPingPrediction = true,
-	SilentCamTurn = true, CamTurnDeadzone = 0.965, FaceTargetOnSkill = true,
-	DynamicCamLock = false, CamSmoothness = 0.22, CamLockOnlyInCombat = true,
-	AutoSkill = false, SkillMode = "Smart Priority", SelectedSkillKey = "Z", SkillInterval = 0.38, SkillSmartAim = true, SkillHoldCharged = true,
-	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = true, HakiCheckInterval = 1.0,
+	SilentCamTurn = true, CamTurnDeadzone = 0.995, FaceTargetOnSkill = true, InstantCamSnap = true,
+	DynamicCamLock = true, CamSmoothness = 0.85, CamLockOnlyInCombat = false,
+	AutoSkill = false, SkillMode = "Smart Priority", SelectedSkillKey = "Z", SkillInterval = 0.28, SkillSmartAim = false, SkillHoldCharged = true,
+	AutoBusoHaki = false, AutoInstinct = false, SmartKenTrick = false, HideInstinctUI = false, AutoRaceV3 = false, AutoRaceV4 = true, HakiCheckInterval = 0.65,
 	SkipAllies = true, SkipFriends = false, SkipSafeZoneTargets = true, SkipPvPOffTargets = true, PauseInSafeZone = true, AntiStun = false, AntiAFK = true,
 	TargetHighlight = true, PlayerESP = false, ESPShowAllies = true, EnemyESP = false, NpcESP = false,
 	AutoLagOptimizer = true, LagOptimization = true, AutoSaveConfig = true, AutoLoadConfig = true,
@@ -148,13 +147,15 @@ local State = {
 	InPvP = false, InSafeZone = false, SafeZoneUntil = 0, DeadLockUntil = 0, InCombat = false, Kills = 0,
 	ActiveRival = nil, RivalUntil = 0, ThreatMap = setmetatable({}, { __mode = "k" }),
 	LastDamageTime = 0, KenUntil = 0, CurrentTarget = nil, LockedCamTarget = nil, CamTargetLockUntil = 0, NearbyEnemyCount = 0,
+	CachedTargets = {}, LastTargetCache = 0,
 	Fps = 60, PingMs = 0, LowFpsStreak = 0, LastAttack = 0, LastDash = 0, DashDirSign = 1, LastJump = 0, AirJumpCount = 0,
 	LastFlashStep = 0, FlashOverrideUntil = 0, FlashOverrideCF = nil,
-	LastSkill = 0, SkillIdx = 1, SkillCooldownUntil = {}, ComboStepIdx = 1, NextComboAt = 0, DetectedLoadout = "Auto",
-	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.38, ComboSteps = {},
+	LastSkill = 0, SkillIdx = 1, SkillCooldownUntil = {}, ComboStepIdx = 1, NextComboAt = 0, ComboStallCount = 0, DetectedLoadout = "Auto",
+	BuildTool = "Blox Fruit", BuildKey = "V", BuildDelay = 0.34, ComboSteps = {},
 	LastHakiCheck = 0, LastBusoTry = 0, LastKenTry = 0, LastPvPTry = 0, LastV3 = 0, LastV4 = 0, LastHealth = nil,
 	LastHeartbeatScan = 0, MouseHooked = false, HighlightObj = nil, FriendCache = {}, AllyCache = {},
-	SafeZoneParts = {}, SafeZoneHooked = false, SafeZoneFallbackScanned = false, SafeZoneGui = nil, PvpDisabledGui = nil, LastSafeGuiScan = 0, SkillCache = {}, LastSkillScan = 0,
+	SafeZoneParts = {}, SafeZoneHooked = false, SafeZoneGui = nil, PvpDisabledGui = nil, LastSafeGuiScan = 0,
+	SkillCache = {}, LastSkillScan = 0, SkillBtnCache = {}, LastSkillBtnScan = 0,
 	ESPObjects = setmetatable({}, { __mode = "k" }), OrigHitboxes = setmetatable({}, { __mode = "k" }),
 	Conns = {}, CharConns = {}, Threads = {}, LagDescConn = nil, OriginalLighting = nil, AutoSaveToken = 0,
 	CfgFolder = "TefeciHub_BF_Configs", CfgLastFile = "TefeciHub_BF_Last.txt", SelectedCfg = "", InputCfgName = "", CfgList = {}, CfgMemory = {},
@@ -202,7 +203,7 @@ end
 local function pressKey(kc, hold)
 	if not kc or not State.Running then return false end
 	pcall(function() VIM:SendKeyEvent(true, kc, false, game) end)
-	task.delay(hold or 0.06, function()
+	task.delay(hold or 0.07, function()
 		if State.Running then pcall(function() VIM:SendKeyEvent(false, kc, false, game) end) end
 	end)
 	return true
@@ -237,7 +238,7 @@ local function isAllyOrTeammate(plr)
 		end
 		if State.FriendCache[plr.UserId] then res = true end
 	end
-	State.AllyCache[plr] = { val = res, exp = now + 2.5 }
+	State.AllyCache[plr] = { val = res, exp = now + 3.0 }
 	return res
 end
 
@@ -263,29 +264,13 @@ local function hookSafeZoneNotifications()
 		for _, ch in ipairs(notif:GetDescendants()) do chk(ch) end
 		addConn(notif.DescendantAdded:Connect(chk))
 	end
-	addConn(PG.DescendantAdded:Connect(function(o)
-		if State.Running and o:IsA("TextLabel") and isSafeZoneText(o.Text) then State.SafeZoneUntil = tick() + 2.5; State.InSafeZone = true end
-	end))
-end
-
-local function scanSafeZoneFallbackParts()
-	if State.SafeZoneFallbackScanned then return end
-	State.SafeZoneFallbackScanned = true
-	for _, inst in ipairs(Workspace:GetDescendants()) do
-		if inst:IsA("BasePart") then
-			local low = string.lower(inst.Name)
-			if string.find(low, "safe", 1, true) and (string.find(low, "zone", 1, true) or string.find(low, "area", 1, true)) then
-				State.SafeZoneParts[inst] = true
-			end
-		end
-	end
 end
 
 local function hookSafeZoneFolder()
 	if State.SafeZoneHooked then return end
 	local wo = Workspace:FindFirstChild("_WorldOrigin")
 	local sz = (wo and wo:FindFirstChild("SafeZones")) or Workspace:FindFirstChild("SafeZones")
-	if not sz then scanSafeZoneFallbackParts(); return end
+	if not sz then return end
 	State.SafeZoneHooked = true
 	table.clear(State.SafeZoneParts)
 	for _, item in ipairs(sz:GetDescendants()) do if item:IsA("BasePart") then State.SafeZoneParts[item] = true end end
@@ -400,28 +385,29 @@ local function markCombatThreat(model, duration, isMainRival)
 end
 
 local function detectAttackerOnDamage()
-	local lc = LP and LP.Character
-	local lr = getRoot(lc)
+	local lc, lr = LP and LP.Character, getRoot(LP and LP.Character)
 	if not lr then return nil end
 	local bestM, bestScore = nil, math.huge
-	local function check(model, isPlr)
-		if not model or model == lc or not isAlive(model) then return end
-		local plr = isPlr and Players:GetPlayerFromCharacter(model) or nil
-		if plr and (isAllyOrTeammate(plr) or isTradingOrSitting(model) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model))) then return end
-		local r = getRoot(model)
-		if not r then return end
-		local d = (r.Position - lr.Position).Magnitude
-		if d <= 75 then
-			local score = d - (isPlr and 35 or 0)
-			if score < bestScore then bestScore = score; bestM = model end
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if plr ~= LP and plr.Character then
+			local model = plr.Character
+			if isAlive(model) and not isAllyOrTeammate(plr) and not isTradingOrSitting(model) and not (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model)) then
+				local r = getRoot(model)
+				if r then
+					local d = (r.Position - lr.Position).Magnitude
+					if d <= 75 then
+						local score = d - 35
+						if score < bestScore then bestScore = score; bestM = model end
+					end
+				end
+			end
 		end
 	end
-	for _, plr in ipairs(Players:GetPlayers()) do if plr ~= LP and plr.Character then check(plr.Character, true) end end
 	if bestM then markCombatThreat(bestM, 16, true) end
 	return bestM
 end
 
--- REMOTES & FIXED ULTRA FPS LAG OPTIMIZER
+-- REMOTES & LAG OPTIMIZER
 local function getCommF() local r = ReplicatedStorage:FindFirstChild("Remotes"); return r and r:FindFirstChild("CommF_") or nil end
 local function getCommE() local r = ReplicatedStorage:FindFirstChild("Remotes"); return r and r:FindFirstChild("CommE") or nil end
 local function getNetRemote(n) local m = ReplicatedStorage:FindFirstChild("Modules"); local net = m and m:FindFirstChild("Net"); return net and net:FindFirstChild(n) or nil end
@@ -445,13 +431,10 @@ local function applyAdvancedLagOptimizer(enabled)
 		return
 	end
 	if not State.OriginalLighting then
-		pcall(function()
-			State.OriginalLighting = { GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd }
-		end)
+		pcall(function() State.OriginalLighting = { GlobalShadows = Lighting.GlobalShadows, FogEnd = Lighting.FogEnd } end)
 	end
 	pcall(function()
-		Lighting.GlobalShadows = false
-		Lighting.FogEnd = 9e9
+		Lighting.GlobalShadows = false; Lighting.FogEnd = 9e9
 		for _, eff in ipairs(Lighting:GetChildren()) do
 			if eff:IsA("PostEffect") or eff:IsA("Atmosphere") or eff:IsA("Clouds") then eff.Enabled = false end
 		end
@@ -459,29 +442,15 @@ local function applyAdvancedLagOptimizer(enabled)
 		if terr then terr.WaterWaveSize = 0; terr.WaterWaveSpeed = 0; terr.WaterReflectance = 0; terr.WaterTransparency = 0 end
 		settings().Rendering.QualityLevel = Enum.QualityLevel.Level01
 	end)
-	task.spawn(function()
-		for _, fn in ipairs({ "Enemies", "Characters", "_WorldOrigin" }) do
-			local f = Workspace:FindFirstChild(fn)
-			if f and State.Running and Config.LagOptimization then
-				local d = f:GetDescendants()
-				for i = 1, #d do
-					if not State.Running or not Config.LagOptimization then break end
-					optimizeEffect(d[i])
-					if i % 150 == 0 then task.wait() end
-				end
-			end
-		end
-	end)
 	State.LagDescConn = addConn(Workspace.DescendantAdded:Connect(function(d)
 		if State.Running and Config.LagOptimization then optimizeEffect(d) end
 	end))
 end
 
--- AIM / PING PREDICTION / FACE TARGET ON SKILL / FLASH STEP / DASH / JUMP
+-- AIM / INSTANT LOCK / PREDICTION
 local function isTargetStunnedOrFrozen(model)
 	if not model or not model.Parent then return false end
-	local r = getRoot(model)
-	local h = getHum(model)
+	local r, h = getRoot(model), getHum(model)
 	if not r or not h then return false end
 	if r.Anchored or h.PlatformStand or h.WalkSpeed <= 3 then return true end
 	if model:GetAttribute("Frozen") == true or model:GetAttribute("Stun") == true or model:GetAttribute("Busy") == true then return true end
@@ -500,14 +469,12 @@ end
 local function getPredictedTargetCF(targetChar)
 	local tr = getRoot(targetChar)
 	if not tr then return nil end
-	local predTime = getEffectivePrediction()
-	return CFrame.new(tr.Position + (tr.AssemblyLinearVelocity * predTime) + Vector3.new(0, 0.5, 0))
+	return CFrame.new(tr.Position + (tr.AssemblyLinearVelocity * getEffectivePrediction()) + Vector3.new(0, 0.5, 0))
 end
 
 local function snapCharacterToTarget(targetChar)
 	if not Config.FaceTargetOnSkill or not isAlive(targetChar) then return end
-	local lr = getRoot(LP and LP.Character)
-	local pred = getPredictedTargetCF(targetChar)
+	local lr, pred = getRoot(LP and LP.Character), getPredictedTargetCF(targetChar)
 	if not lr or not pred then return end
 	local lookPos = Vector3.new(pred.Position.X, lr.Position.Y, pred.Position.Z)
 	if (lookPos - lr.Position).Magnitude > 0.5 then
@@ -515,30 +482,50 @@ local function snapCharacterToTarget(targetChar)
 	end
 end
 
-local function pickSmartCamTarget()
+-- ANLIK HEDEF SEÇİMİ (0-GECİKME)
+local function pickInstantTarget()
+	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return nil end
+	local lc, lr = LP and LP.Character, getRoot(LP and LP.Character)
+	if not lc or not lr or not isAlive(lc) then return nil end
 	local now = tick()
-	local active = State.ActiveRival
-	if active and isAlive(active) and (not Config.SkipSafeZoneTargets or not isCharInSafeZone(active)) then
-		State.LockedCamTarget = active
-		State.CamTargetLockUntil = now + 1.2
-		return active
+
+	if Config.SmartRivalLock and State.ActiveRival and isAlive(State.ActiveRival) and now < State.RivalUntil then
+		local rPlr = Players:GetPlayerFromCharacter(State.ActiveRival)
+		if not (rPlr and Config.SkipSafeZoneTargets and isCharInSafeZone(State.ActiveRival)) then
+			return State.ActiveRival
+		end
 	end
-	if State.LockedCamTarget and isAlive(State.LockedCamTarget) and now < State.CamTargetLockUntil then
-		local lr = getRoot(LP and LP.Character)
-		local tr = getRoot(State.LockedCamTarget)
-		if lr and tr and (tr.Position - lr.Position).Magnitude <= Config.AttackRange * 1.35 then
-			if not Config.SkipSafeZoneTargets or not isCharInSafeZone(State.LockedCamTarget) then
-				return State.LockedCamTarget
+
+	local best, bestScore = nil, math.huge
+	if Config.TargetType == "Players" or Config.TargetType == "Both" then
+		for _, plr in ipairs(Players:GetPlayers()) do
+			if plr ~= LP and plr.Character and not isAllyOrTeammate(plr) then
+				local pc, pr = plr.Character, getRoot(plr.Character)
+				if pr and isAlive(pc) and not isTradingOrSitting(pc) then
+					if not (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, pc)) then
+						local d = (pr.Position - lr.Position).Magnitude
+						if d <= Config.AttackRange * 1.25 then
+							local score = (Config.TargetPriority == "LowestHP") and ((getHum(pc) and getHum(pc).Health or 9999) + d * 10) or d
+							if score < bestScore then bestScore = score; best = pc end
+						end
+					end
+				end
 			end
 		end
 	end
-	local cur = State.CurrentTarget
-	if cur and isAlive(cur) then
-		State.LockedCamTarget = cur
-		State.CamTargetLockUntil = now + 0.9
-		return cur
+	if not best and (Config.TargetType == "NPCs" or Config.TargetType == "Both") then
+		local enemies = Workspace:FindFirstChild("Enemies")
+		if enemies then
+			for _, npc in ipairs(enemies:GetChildren()) do
+				local nr = getRoot(npc)
+				if nr and isAlive(npc) then
+					local d = (nr.Position - lr.Position).Magnitude
+					if d <= Config.AttackRange and d < bestScore then bestScore = d; best = npc end
+				end
+			end
+		end
 	end
-	return nil
+	return best
 end
 
 local function setupSilentMouseHook()
@@ -551,10 +538,9 @@ local function setupSilentMouseHook()
 			if self == mouse and State.Running and not env.checkcaller() then
 				if tick() < State.FlashOverrideUntil and State.FlashOverrideCF and key == "Hit" then return State.FlashOverrideCF end
 				if Config.SilentAim and tick() >= State.DeadLockUntil and not (Config.PauseInSafeZone and State.InSafeZone) then
-					local target = State.CurrentTarget
+					local target = State.CurrentTarget or pickInstantTarget()
 					if target and isAlive(target) then
-						local tr = getRoot(target)
-						local pred = getPredictedTargetCF(target)
+						local tr, pred = getRoot(target), getPredictedTargetCF(target)
 						if tr and pred then
 							if key == "Hit" then return pred
 							elseif key == "Target" then return tr
@@ -577,50 +563,67 @@ local function setupDynamicCamLock()
 	RunService:BindToRenderStep(CAM_BIND, Enum.RenderPriority.Camera.Value + 5, function()
 		if not State.Running or tick() < State.DeadLockUntil then return end
 		if Config.PauseInSafeZone and State.InSafeZone then return end
-		local wantTurn = Config.DynamicCamLock or Config.SilentCamTurn
-		if not wantTurn then return end
-		local target = pickSmartCamTarget()
+		if not (Config.DynamicCamLock or Config.SilentCamTurn) then return end
+
+		local target = pickInstantTarget()
 		if not target or not isAlive(target) then return end
-		local inCombat = (target == State.ActiveRival) or (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill)
+		State.CurrentTarget = target
+
+		local inCombat = (target == State.ActiveRival) or (Config.AutoAttack or Config.AutoCombo or Config.AutoSkill or Config.KillAura)
 		if Config.CamLockOnlyInCombat and not inCombat then return end
-		local cam = Workspace.CurrentCamera
-		local tr = getRoot(target)
-		local pred = getPredictedTargetCF(target)
-		if not cam or not tr or not pred then return end
-		local camPos = cam.CFrame.Position
-		local toTarget = pred.Position - camPos
+
+		local cam, pred = Workspace.CurrentCamera, getPredictedTargetCF(target)
+		if not cam or not pred then return end
+		local toTarget = pred.Position - cam.CFrame.Position
 		if toTarget.Magnitude < 1 then return end
-		local dir = toTarget.Unit
-		local dot = cam.CFrame.LookVector:Dot(dir)
-		if Config.SilentCamTurn and not Config.DynamicCamLock and dot > (tonumber(Config.CamTurnDeadzone) or 0.965) then return end
-		local velMag = tr.AssemblyLinearVelocity.Magnitude
-		local dist = toTarget.Magnitude
-		local baseSmooth = Config.DynamicCamLock and Config.CamSmoothness or math.min(Config.CamSmoothness, 0.18)
-		local alpha = math.clamp(baseSmooth + math.clamp((velMag / 220) + (dist < 22 and 0.06 or 0), 0, 0.22), 0.05, 0.95)
-		local goal = CFrame.lookAt(camPos, pred.Position)
-		cam.CFrame = (alpha >= 0.96) and goal or cam.CFrame:Lerp(goal, alpha)
+
+		local goal = CFrame.lookAt(cam.CFrame.Position, pred.Position)
+		if Config.InstantCamSnap or Config.CamSmoothness >= 0.92 then
+			cam.CFrame = goal
+		else
+			local dot = cam.CFrame.LookVector:Dot(toTarget.Unit)
+			if Config.SilentCamTurn and not Config.DynamicCamLock and dot > (tonumber(Config.CamTurnDeadzone) or 0.995) then return end
+			cam.CFrame = cam.CFrame:Lerp(goal, math.clamp(Config.CamSmoothness, 0.15, 0.95))
+		end
 	end)
 end
 
+-- GARANTİ ARKAYA FLASH STEP (SORU)
 local function doFlashStepBehind(targetChar)
 	if (Config.PauseInSafeZone and State.InSafeZone) or not isAlive(targetChar) or tick() < State.DeadLockUntil then return end
 	local now = tick()
-	if not State.Running or (now - State.LastFlashStep) < 1.5 then return end
-	local tr = getRoot(targetChar)
-	local lr = getRoot(LP and LP.Character)
+	local cd = tonumber(Config.FlashStepCooldown) or 0.85
+	if not State.Running or (now - State.LastFlashStep) < cd then return end
+
+	local tr, lr = getRoot(targetChar), getRoot(LP and LP.Character)
 	if not tr or not lr then return end
 	local dist = (tr.Position - lr.Position).Magnitude
-	if dist < 5 or dist > 95 then return end
+	if dist < 2.5 or dist > 110 then return end
+
 	State.LastFlashStep = now
-	State.FlashOverrideCF = tr.CFrame * CFrame.new(0, 1, Config.FlashStepDist)
-	State.FlashOverrideUntil = now + 0.25
-	State.Status = "SILENT SORU!"
-	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.R, 0.06) end
+	local backDir = -tr.CFrame.LookVector
+	local flatBack = Vector3.new(backDir.X, 0, backDir.Z)
+	if flatBack.Magnitude < 0.1 then flatBack = Vector3.new(0, 0, -1) else flatBack = flatBack.Unit end
+	local behindPos = tr.Position + flatBack * (tonumber(Config.FlashStepDist) or 5.0) + Vector3.new(0, 1.2, 0)
+	local behindCF = CFrame.lookAt(behindPos, tr.Position + Vector3.new(0, 0.5, 0))
+
+	State.FlashOverrideCF = behindCF
+	State.FlashOverrideUntil = now + 0.35
+	State.Status = "BACK FLASH STEP!"
+
+	if Config.FlashStepHardTP then
+		pcall(function()
+			lr.AssemblyLinearVelocity = Vector3.zero
+			lr.CFrame = behindCF
+		end)
+	end
+
+	pressKey(SkillKeyCodes.R, 0.08)
 	local tg = PG and PG:FindFirstChild("TouchGui")
 	if tg then
 		for _, btn in ipairs(tg:GetDescendants()) do
 			if btn:IsA("GuiButton") and (string.find(string.lower(btn.Name), "flash") or string.find(string.lower(btn.Name), "soru")) then
-				fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
+				fireGuiSignal(btn.MouseButton1Down); fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
 			end
 		end
 	end
@@ -630,9 +633,7 @@ local function doSmartJump(targetModel)
 	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
 	local now = tick()
 	if not State.Running or (now - State.LastJump) < (tonumber(Config.JumpCooldown) or 0.34) then return end
-	local lc = LP and LP.Character
-	local hum = getHum(lc)
-	local lr = getRoot(lc)
+	local lc, hum, lr = LP and LP.Character, getHum(LP and LP.Character), getRoot(LP and LP.Character)
 	if not lc or not hum or not lr or hum.Health <= 0 or hum.Sit then return end
 	local grounded = hum.FloorMaterial ~= Enum.Material.Air
 	if grounded then State.AirJumpCount = 0 end
@@ -655,17 +656,12 @@ local function doSmartGameDash(reason, threatModel)
 	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
 	local now = tick()
 	if not State.Running or (now - State.LastDash) < (tonumber(Config.DashCooldown) or 0.42) then return end
-	local lc = LP and LP.Character
-	local lr = getRoot(lc)
-	local hum = getHum(lc)
+	local lc, lr, hum = LP and LP.Character, getRoot(LP and LP.Character), getHum(LP and LP.Character)
 	if not lr or not hum or hum.Health <= 0 or hum.Sit then return end
 	State.LastDash = now
 	if Config.DashStrafeFlip then State.DashDirSign = -State.DashDirSign end
 	State.Status = "SMART DASH (" .. tostring(reason or "EVADE") .. ")"
-	if not UserInputService.TouchEnabled then pressKey(SkillKeyCodes.Q, 0.06) end
-	local tg = PG and PG:FindFirstChild("TouchGui")
-	local db = tg and tg:FindFirstChild("Dash", true)
-	if db and db:IsA("GuiButton") then fireGuiSignal(db.Activated); fireGuiSignal(db.MouseButton1Click) end
+	pressKey(SkillKeyCodes.Q, 0.06)
 
 	local imp = tonumber(Config.DashImpulse) or 26
 	if imp > 0 and threatModel and isAlive(threatModel) then
@@ -700,13 +696,13 @@ local function applyHitboxExpander(targets)
 		return
 	end
 	local active = {}
-	for _, t in ipairs(targets) do
-		local r = t.root
+	local sz = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+	for i = 1, math.min(#targets, 4) do
+		local r = targets[i].root
 		if r and r.Parent then
 			active[r] = true
 			if not State.OrigHitboxes[r] then State.OrigHitboxes[r] = { Size = r.Size, Transparency = r.Transparency, CanCollide = r.CanCollide } end
-			local sz = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
-			if r.Size ~= sz then r.Size = sz; r.Transparency = 0.75; r.CanCollide = false end
+			if math.abs(r.Size.X - sz.X) > 0.5 then r.Size = sz; r.Transparency = 0.8; r.CanCollide = false end
 		end
 	end
 	for root, orig in pairs(State.OrigHitboxes) do
@@ -717,7 +713,7 @@ local function applyHitboxExpander(targets)
 	end
 end
 
--- WEAPON & EXPANDED META COMBO (FRUIT + SWORD + MELEE + GUN)
+-- WEAPON & COMBO
 local function matchWeaponTool(tool, forceType)
 	if not tool or not tool:IsA("Tool") then return false end
 	local wt = forceType or Config.WeaponType
@@ -748,8 +744,7 @@ local function detectEquippedLoadout()
 			end
 		end
 	end
-	scan(LP and LP.Character)
-	scan(LP and LP:FindFirstChildOfClass("Backpack"))
+	scan(LP and LP.Character); scan(LP and LP:FindFirstChildOfClass("Backpack"))
 	return f, s, m
 end
 
@@ -757,9 +752,7 @@ local function refreshComboDisplay()
 	Config.ComboData = HttpService:JSONEncode(State.ComboSteps)
 	if Controls.ComboPreview then
 		local p = { "Loadout: " .. tostring(State.DetectedLoadout) }
-		for i, s in ipairs(State.ComboSteps) do
-			table.insert(p, string.format("%d. [%s: %s] (%.2fs)", i, s.Tool, s.Key, s.Delay))
-		end
+		for i, s in ipairs(State.ComboSteps) do table.insert(p, string.format("%d. [%s: %s] (%.2fs)", i, s.Tool, s.Key, s.Delay)) end
 		pcall(function() Controls.ComboPreview:SetDesc(#State.ComboSteps > 0 and table.concat(p, "\n") or "Combo empty!") end)
 	end
 end
@@ -767,35 +760,25 @@ end
 local function generateBestComboForLoadout()
 	local fn, sn, mn = detectEquippedLoadout()
 	local fL, sL, mL = string.lower(tostring(fn or "")), string.lower(tostring(sn or "")), string.lower(tostring(mn or ""))
-	local fSeq = { { "V", 0.48 }, { "C", 0.40 }, { "Z", 0.34 } }
-	local sSeq = { { "Z", 0.36 }, { "X", 0.38 } }
-	local mSeq = { { "Z", 0.36 }, { "C", 0.38 }, { "X", 0.36 }, { "M1", 0.25 } }
-
+	local fSeq, sSeq, mSeq = { { "V", 0.45 }, { "C", 0.36 }, { "Z", 0.30 } }, { { "Z", 0.32 }, { "X", 0.36 } }, { { "Z", 0.32 }, { "C", 0.34 }, { "X", 0.32 }, { "M1", 0.20 } }
 	for k, seq in pairs(FruitOpeners) do if string.find(fL, k, 1, true) then fSeq = seq; break end end
 	for k, seq in pairs(SwordBridges) do if string.find(sL, k, 1, true) then sSeq = seq; break end end
 	for k, seq in pairs(StyleFinishers) do if string.find(mL, k, 1, true) then mSeq = seq; break end end
-
 	local steps = {}
 	if fn then for _, s in ipairs(fSeq) do table.insert(steps, { Tool = "Blox Fruit", Key = s[1], Delay = s[2] }) end end
 	if sn then for _, s in ipairs(sSeq) do table.insert(steps, { Tool = "Sword", Key = s[1], Delay = s[2] }) end end
 	if mn then for _, s in ipairs(mSeq) do table.insert(steps, { Tool = "Melee", Key = s[1], Delay = s[2] }) end end
-	if #steps == 0 then
-		steps = { { Tool = "Melee", Key = "Z", Delay = 0.36 }, { Tool = "Melee", Key = "X", Delay = 0.36 }, { Tool = "Melee", Key = "M1", Delay = 0.25 } }
-	end
-	State.ComboSteps = steps
-	State.ComboStepIdx = 1
+	if #steps == 0 then steps = { { Tool = "Melee", Key = "Z", Delay = 0.32 }, { Tool = "Melee", Key = "X", Delay = 0.32 }, { Tool = "Melee", Key = "M1", Delay = 0.20 } } end
+	State.ComboSteps = steps; State.ComboStepIdx = 1
 	State.DetectedLoadout = (fn or "No Fruit") .. " + " .. (sn or "No Sword") .. " + " .. (mn or "No Melee")
-	refreshComboDisplay()
-	return State.DetectedLoadout
+	refreshComboDisplay(); return State.DetectedLoadout
 end
 
 local function equipSelectedWeapon(forceType)
-	local char = LP and LP.Character
-	local hum = getHum(char)
+	local char, hum = LP and LP.Character, getHum(LP and LP.Character)
 	if not char or not hum or hum.Health <= 0 then return nil end
-	for _, ch in ipairs(char:GetChildren()) do
-		if ch:IsA("Tool") and matchWeaponTool(ch, forceType) then return ch end
-	end
+	local cur = char:FindFirstChildOfClass("Tool")
+	if cur and (not forceType or matchWeaponTool(cur, forceType)) then return cur end
 	local bp = LP:FindFirstChildOfClass("Backpack")
 	if bp then
 		for _, ch in ipairs(bp:GetChildren()) do
@@ -805,40 +788,34 @@ local function equipSelectedWeapon(forceType)
 			end
 		end
 	end
-	return char:FindFirstChildOfClass("Tool")
+	return cur
 end
 
-local function getCooldownCacheKey(toolType, keyStr)
-	return tostring(toolType or "Default") .. "_" .. tostring(keyStr)
+local function refreshSkillButtonsCache()
+	local now = tick()
+	if now - State.LastSkillBtnScan < 3.0 then return end
+	State.LastSkillBtnScan = now
+	table.clear(State.SkillBtnCache)
+	local m = PG and PG:FindFirstChild("Main")
+	local sk = m and m:FindFirstChild("Skills")
+	if not sk then return end
+	for _, d in ipairs(sk:GetDescendants()) do
+		if d:IsA("GuiButton") then
+			for _, k in ipairs(SkillKeys) do
+				if d.Name == k or string.find(d.Name, "^" .. k .. "%f[%A]") then
+					State.SkillBtnCache[k] = d
+				end
+			end
+		end
+	end
 end
 
 local function isSkillReady(keyStr, toolType)
 	if keyStr == "M1" then return true end
 	local now = tick()
-	local cKey = getCooldownCacheKey(toolType, keyStr)
+	local cKey = tostring(toolType or "Default") .. "_" .. tostring(keyStr)
 	local localExp = State.SkillCooldownUntil[cKey]
 	if localExp and now < localExp then return false end
-
-	if now - State.LastSkillScan >= 2.5 then
-		State.LastSkillScan = now
-		table.clear(State.SkillCache)
-		local m = PG and PG:FindFirstChild("Main")
-		local sk = m and m:FindFirstChild("Skills")
-		if sk then
-			for _, d in ipairs(sk:GetDescendants()) do
-				for _, k in ipairs(SkillKeys) do
-					if d.Name == k or string.find(d.Name, "^" .. k .. " ") then
-						local cd = d:FindFirstChild("Cooldown", true)
-						if cd and cd:IsA("GuiObject") then State.SkillCache[k] = cd end
-					end
-				end
-			end
-		end
-	end
-	local cd = State.SkillCache[keyStr]
-	if cd and cd.Parent and cd.Visible and cd.Size.Y.Scale > 0.03 then
-		return false
-	end
 	return true
 end
 
@@ -847,14 +824,14 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return end
 	local now = tick()
-	if now - State.LastAttack < 0.22 then return end
+	if now - State.LastAttack < 0.16 then return end
 	State.LastAttack = now
 	markCombatThreat(targetChar, 12, false)
 	local tool = equipSelectedWeapon(forceToolType)
 	if tool then pcall(function() tool:Activate() end) end
 	local regAtk, regHit = getNetRemote("RE/RegisterAttack"), getNetRemote("RE/RegisterHit")
 	local tRoot, lr = getRoot(targetChar), getRoot(LP and LP.Character)
-	if not tRoot or not lr or (tRoot.Position - lr.Position).Magnitude > 65 then return end
+	if not tRoot or not lr or (tRoot.Position - lr.Position).Magnitude > 70 then return end
 	if regAtk and regAtk:IsA("RemoteEvent") then pcall(function() regAtk:FireServer(0) end) end
 	if regHit and regHit:IsA("RemoteEvent") then
 		local hits = { { targetChar, tRoot } }
@@ -862,7 +839,7 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 			for _, m in ipairs(allTargets) do
 				if m ~= targetChar and isAlive(m) then
 					local r = getRoot(m)
-					if r and (r.Position - lr.Position).Magnitude <= 65 then table.insert(hits, { m, r }) end
+					if r and (r.Position - lr.Position).Magnitude <= 70 then table.insert(hits, { m, r }) end
 				end
 			end
 		end
@@ -870,225 +847,13 @@ local function performRealAttack(targetChar, allTargets, forceToolType)
 	end
 end
 
--- SILENT NO-STOP HAKI / INSTINCT / V3 / V4
-local function isInstinctActive()
-	local char = LP and LP.Character
-	if not char then return false end
-	if char:GetAttribute("Observation") == true or char:GetAttribute("Ken") == true then return true end
-	local m = PG and PG:FindFirstChild("Main")
-	if m and (m:FindFirstChild("ObservationActive") or (m:FindFirstChild("Dodge") and m.Dodge:IsA("GuiObject") and m.Dodge.Visible)) then return true end
-	for _, eff in ipairs(Lighting:GetChildren()) do
-		local n = string.lower(eff.Name)
-		if (eff:IsA("BlurEffect") or eff:IsA("ColorCorrectionEffect")) and eff.Enabled and (string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge")) then return true end
-	end
-	return false
-end
-
-local function applyHideInstinctUI()
-	if not Config.HideInstinctUI then return end
-	for _, cont in ipairs({ Lighting, Workspace.CurrentCamera }) do
-		if cont then
-			for _, eff in ipairs(cont:GetChildren()) do
-				if eff:IsA("BlurEffect") or eff:IsA("ColorCorrectionEffect") then
-					local n = string.lower(eff.Name)
-					if string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge") or string.find(n, "blur") then eff.Enabled = false end
-				end
-			end
-		end
-	end
-	local m = PG and PG:FindFirstChild("Main")
-	if m then
-		for _, g in ipairs(m:GetChildren()) do
-			if g:IsA("GuiObject") then
-				local n = string.lower(g.Name)
-				if string.find(n, "observation") or string.find(n, "kenblur") or string.find(n, "vignette") or n == "dodge" then g.Visible = false end
-			end
-		end
-	end
-end
-addConn(Lighting.ChildAdded:Connect(function(eff)
-	if State.Running and Config.HideInstinctUI and (eff:IsA("BlurEffect") or eff:IsA("ColorCorrectionEffect")) then
-		local n = string.lower(eff.Name)
-		if string.find(n, "ken") or string.find(n, "obs") or string.find(n, "dodge") or string.find(n, "blur") then eff.Enabled = false end
-	end
-end))
-
-local function findAwakeningTool(char)
-	local function chk(cont)
-		if not cont then return nil end
-		for _, ch in ipairs(cont:GetChildren()) do
-			if ch:IsA("Tool") then
-				local n = string.lower(ch.Name)
-				for _, kw in ipairs(AwakeningKeywords) do if string.find(n, kw, 1, true) then return ch end end
-			end
-		end
-	end
-	return chk(char) or chk(LP and LP:FindFirstChildOfClass("Backpack"))
-end
-
-local function isRaceV4Ready(char)
-	if not char then return false end
-	if findAwakeningTool(char) then return true end
-	local function normVal(v)
-		if type(v) ~= "number" then return 0 end
-		return (v > 1.05) and (v / 100) or v
-	end
-	local awk = char:FindFirstChild("RaceEnergy")
-	if awk and (awk:IsA("NumberValue") or awk:IsA("IntValue")) and normVal(awk.Value) >= 0.99 then return true end
-	local attrE = char:GetAttribute("RaceEnergy") or (LP and LP:GetAttribute("RaceEnergy"))
-	if normVal(attrE) >= 0.99 then return true end
-	local m = PG and PG:FindFirstChild("Main")
-	if m then
-		for _, obj in ipairs(m:GetDescendants()) do
-			if obj:IsA("GuiObject") then
-				local n = string.lower(obj.Name)
-				if string.find(n, "raceenergy", 1, true) or string.find(n, "v4", 1, true) or string.find(n, "awaken", 1, true) then
-					if obj.Size.X.Scale >= 0.98 then return true end
-					if obj.Parent and obj.Parent:IsA("GuiObject") and obj.Parent.AbsoluteSize.X > 10 and (obj.AbsoluteSize.X / obj.Parent.AbsoluteSize.X) >= 0.98 then return true end
-				end
-			end
-		end
-	end
-	return false
-end
-
-local function activateRaceV4(char, hum)
-	local commE = getCommE()
-	if commE then
-		pcall(function() commE:FireServer("RaceV4") end)
-		pcall(function() commE:FireServer("ActivateAbility") end)
-	end
-	local prevTool = char:FindFirstChildOfClass("Tool")
-	local t = findAwakeningTool(char)
-	if t then
-		pcall(function()
-			local rf = t:FindFirstChildOfClass("RemoteFunction")
-			if rf then rf:InvokeServer(true) end
-			if t.Parent ~= char and hum then hum:EquipTool(t) end
-			t:Activate()
-			if prevTool and prevTool ~= t and hum then
-				task.delay(0.15, function()
-					pcall(function() if prevTool.Parent then hum:EquipTool(prevTool) end end)
-				end)
-			end
-		end)
-	end
-	pressKey(SkillKeyCodes.Y, 0.12)
-	for _, rootGui in ipairs({ PG and PG:FindFirstChild("TouchGui"), PG and PG:FindFirstChild("Main") }) do
-		if rootGui then
-			for _, btn in ipairs(rootGui:GetDescendants()) do
-				if btn:IsA("GuiButton") and btn.Visible then
-					local bn = string.lower(btn.Name)
-					if string.find(bn, "v4", 1, true) or string.find(bn, "race", 1, true) or string.find(bn, "awaken", 1, true) then
-						fireGuiSignal(btn.Activated); fireGuiSignal(btn.MouseButton1Click)
-					end
-				end
-			end
-		end
-	end
-end
-
-local function stepHakiRaceAndPvP()
-	local now = tick()
-	if Config.HideInstinctUI then applyHideInstinctUI() end
-	if now - State.LastHakiCheck < Config.HakiCheckInterval then return end
-	State.LastHakiCheck = now
-	if now < State.DeadLockUntil then return end
-	local char = LP and LP.Character
-	local hum = getHum(char)
-	if not char or not hum or hum.Health <= 0 then return end
-	local commF, commE = getCommF(), getCommE()
-
-	if Config.AutoEnablePvP and not State.InPvP and not State.InSafeZone and (now - State.LastPvPTry >= 3.0) then
-		State.LastPvPTry = now
-		if commF then pcall(function() commF:InvokeServer("EnablePvp") end) end
-	end
-	if Config.AutoBusoHaki and not char:FindFirstChild("HasBuso") and (now - State.LastBusoTry >= 3.0) then
-		State.LastBusoTry = now
-		if commF then pcall(function() commF:InvokeServer("Buso") end) end
-	end
-
-	local kenActive = isInstinctActive()
-	if Config.SmartKenTrick then
-		local wantKen = now < State.KenUntil
-		if wantKen and not kenActive and commE then pcall(function() commE:FireServer("Ken", true) end)
-		elseif not wantKen and kenActive and commE then pcall(function() commE:FireServer("Ken", false) end) end
-	elseif Config.AutoInstinct and not kenActive and (now - State.LastKenTry >= 2.5) then
-		State.LastKenTry = now
-		if commE then pcall(function() commE:FireServer("Ken", true) end) end
-	end
-
-	if Config.AutoRaceV3 and (now - State.LastV3 >= 3.0) then
-		State.LastV3 = now
-		if commE then pcall(function() commE:FireServer("ActivateAbility") end) end
-	end
-	if Config.AutoRaceV4 and (now - State.LastV4 >= 0.55) then
-		local transformed = char:FindFirstChild("RaceTransformed") ~= nil or char:GetAttribute("RaceTransformed") == true
-		if not transformed and isRaceV4Ready(char) then State.LastV4 = now; activateRaceV4(char, hum) end
-	end
-end
-
-local function getNearbyTargets()
-	if (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return {} end
-	local lc = LP and LP.Character
-	local lr = getRoot(lc)
-	if not lc or not lr or not isAlive(lc) then return {} end
-	local now = tick()
-	for m, exp in pairs(State.ThreatMap) do if not isAlive(m) or now > exp then State.ThreatMap[m] = nil end end
-	if State.ActiveRival then
-		local rPlr = Players:GetPlayerFromCharacter(State.ActiveRival)
-		if not isAlive(State.ActiveRival) or now > State.RivalUntil or (rPlr and Config.SkipPvPOffTargets and not isPlayerPvPEnabled(rPlr, State.ActiveRival)) then
-			if State.ActiveRival.Parent and getHum(State.ActiveRival) and getHum(State.ActiveRival).Health <= 0 then
-				State.Kills = State.Kills + 1
-				WindUI:Notify({ Title = "Target Eliminated!", Content = "Kills: " .. State.Kills, Duration = 2 })
-			end
-			State.ActiveRival = nil
-		end
-	end
-
-	local list = {}
-	local function consider(model, plr)
-		if not model or model == lc or not model:IsA("Model") or not isAlive(model) then return end
-		if plr then
-			if isAllyOrTeammate(plr) or isTradingOrSitting(model) then return end
-			if Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model) then return end
-			if Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
-		end
-		local r = getRoot(model)
-		local h = getHum(model)
-		if not r or not h then return end
-		local d = (r.Position - lr.Position).Magnitude
-		local isRival = Config.SmartRivalLock and (model == State.ActiveRival)
-		local isThreat = Config.SmartRivalLock and ((State.ThreatMap[model] or 0) > now)
-		if d <= ((isRival or isThreat) and (Config.AttackRange * 1.45) or Config.AttackRange) then
-			table.insert(list, { model = model, root = r, hum = h, dist = d, isPlayer = (plr ~= nil), isRival = isRival, isThreat = isThreat, frozen = isTargetStunnedOrFrozen(model) })
-		end
-	end
-	if Config.TargetType == "Players" or Config.TargetType == "Both" then
-		for _, plr in ipairs(Players:GetPlayers()) do if plr ~= LP and plr.Character then consider(plr.Character, plr) end end
-	end
-	if Config.TargetType == "NPCs" or Config.TargetType == "Both" then
-		local enemies = Workspace:FindFirstChild("Enemies")
-		if enemies then for _, npc in ipairs(enemies:GetChildren()) do consider(npc, nil) end end
-	end
-	table.sort(list, function(a, b)
-		if Config.SmartRivalLock and a.isRival ~= b.isRival then return a.isRival end
-		if Config.SmartRivalLock and a.isThreat ~= b.isThreat then return a.isThreat end
-		if Config.PrioritizePlayers and a.isPlayer ~= b.isPlayer then return a.isPlayer end
-		if Config.AutoPunishFrozen and a.frozen ~= b.frozen then return a.frozen end
-		if Config.TargetPriority == "LowestHP" then return a.hum.Health < b.hum.Health end
-		return a.dist < b.dist
-	end)
-	return list
-end
-
 local function isSkillInEffectiveRange(keyStr, dist, frozen)
 	if not Config.SkillSmartAim then return true end
-	if keyStr == "F" then return dist > 18 end
-	if keyStr == "V" then return dist <= 85 or frozen end
-	if keyStr == "C" then return dist <= 75 or frozen end
-	if keyStr == "X" then return dist <= 65 end
-	return dist <= 55
+	if keyStr == "F" then return dist > 15 end
+	if keyStr == "V" then return dist <= 95 or frozen end
+	if keyStr == "C" then return dist <= 85 or frozen end
+	if keyStr == "X" then return dist <= 75 end
+	return dist <= 68
 end
 
 local function triggerBloxSkill(keyName, forceToolType, targetChar)
@@ -1096,32 +861,26 @@ local function triggerBloxSkill(keyName, forceToolType, targetChar)
 	local plr = Players:GetPlayerFromCharacter(targetChar)
 	if plr and (isTradingOrSitting(targetChar) or (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, targetChar))) then return false end
 	markCombatThreat(targetChar, 14, true)
+
 	local keyStr = string.upper(tostring(keyName or "Z"))
 	if keyStr == "M1" then performRealAttack(targetChar, { targetChar }, forceToolType); return true end
-	local kc = SkillKeyCodes[keyStr]
-	if not kc then return false end
+	local kc = SkillKeyCodes[keyStr]; if not kc then return false end
 
 	local equipped = equipSelectedWeapon(forceToolType)
 	local toolTag = forceToolType or (equipped and equipped.Name) or Config.WeaponType
-	local holdTime = (Config.SkillHoldCharged and ChargedSkills[keyStr]) and 0.24 or 0.08
-	State.SkillCooldownUntil[getCooldownCacheKey(toolTag, keyStr)] = tick() + 1.15
+	local holdTime = (Config.SkillHoldCharged and ChargedSkills[keyStr]) and 0.22 or 0.08
+	State.SkillCooldownUntil[tostring(toolTag) .. "_" .. keyStr] = tick() + 0.36
 
-	task.delay(0.03, function()
-		if not State.Running or not isAlive(targetChar) or (Config.PauseInSafeZone and State.InSafeZone) or tick() < State.DeadLockUntil then return end
-		snapCharacterToTarget(targetChar)
-		if not UserInputService.TouchEnabled then pressKey(kc, holdTime) end
-		local m = PG and PG:FindFirstChild("Main")
-		local sk = m and m:FindFirstChild("Skills")
-		if sk then
-			for _, d in ipairs(sk:GetDescendants()) do
-				if (d:IsA("TextButton") or d:IsA("ImageButton")) and (d.Name == keyStr or string.find(d.Name, "^" .. keyStr)) then
-					fireGuiSignal(d.MouseButton1Down)
-					fireGuiSignal(d.Activated)
-					task.delay(holdTime, function() fireGuiSignal(d.MouseButton1Up) end)
-				end
-			end
-		end
-	end)
+	snapCharacterToTarget(targetChar)
+	pressKey(kc, holdTime)
+
+	refreshSkillButtonsCache()
+	local btn = State.SkillBtnCache[keyStr]
+	if btn and btn.Parent then
+		fireGuiSignal(btn.MouseButton1Down); fireGuiSignal(btn.Activated)
+		task.delay(holdTime, function() pcall(function() fireGuiSignal(btn.MouseButton1Up) end) end)
+	end
+	if equipped then pcall(function() equipped:Activate() end) end
 	return true
 end
 
@@ -1147,642 +906,226 @@ local function pickNextAutoSkill(dist, frozen)
 	end
 end
 
--- HIGHLIGHT & ESP
+-- HAKI / V3 / V4
+local function isRaceV4Ready(char)
+	if not char then return false end
+	if char:FindFirstChild("RaceTransformed") or char:GetAttribute("RaceTransformed") == true then return false end
+	local function normVal(v) return (type(v) == "number") and ((v > 1.05) and (v / 100) or v) or 0 end
+	local awk = char:FindFirstChild("RaceEnergy") or (LP and LP:FindFirstChild("RaceEnergy"))
+	if awk and (awk:IsA("NumberValue") or awk:IsA("IntValue")) and normVal(awk.Value) >= 0.98 then return true end
+	if normVal(char:GetAttribute("RaceEnergy") or (LP and LP:GetAttribute("RaceEnergy"))) >= 0.98 then return true end
+	return false
+end
+
+local function activateRaceV4(char, hum)
+	local commE = getCommE()
+	if commE then
+		pcall(function() commE:FireServer("RaceV4") end)
+		pcall(function() commE:FireServer("ActivateAbility") end)
+		pcall(function() commE:FireServer("Awakening", true) end)
+	end
+	pressKey(SkillKeyCodes.Y, 0.14)
+end
+
+local function stepHakiRaceAndPvP()
+	local now = tick()
+	if now - State.LastHakiCheck < Config.HakiCheckInterval then return end
+	State.LastHakiCheck = now
+	if now < State.DeadLockUntil then return end
+	local char, hum = LP and LP.Character, getHum(LP and LP.Character)
+	if not char or not hum or hum.Health <= 0 then return end
+	local commF, commE = getCommF(), getCommE()
+	if Config.AutoEnablePvP and not State.InPvP and not State.InSafeZone and (now - State.LastPvPTry >= 3.0) then
+		State.LastPvPTry = now; if commF then pcall(function() commF:InvokeServer("EnablePvp") end) end
+	end
+	if Config.AutoBusoHaki and not char:FindFirstChild("HasBuso") and (now - State.LastBusoTry >= 3.0) then
+		State.LastBusoTry = now; if commF then pcall(function() commF:InvokeServer("Buso") end) end
+	end
+	if Config.AutoRaceV3 and (now - State.LastV3 >= 3.0) then
+		State.LastV3 = now; if commE then pcall(function() commE:FireServer("ActivateAbility") end) end
+	end
+	if Config.AutoRaceV4 and (now - State.LastV4 >= 0.45) and isRaceV4Ready(char) then
+		State.LastV4 = now; activateRaceV4(char, hum)
+	end
+end
+
+-- TARGET LIST
+local function getNearbyTargets()
+	local now = tick()
+	if now - State.LastTargetCache < 0.10 and #State.CachedTargets > 0 then return State.CachedTargets end
+	State.LastTargetCache = now
+	if (Config.PauseInSafeZone and State.InSafeZone) or now < State.DeadLockUntil then State.CachedTargets = {}; return State.CachedTargets end
+	local lc, lr = LP and LP.Character, getRoot(LP and LP.Character)
+	if not lc or not lr or not isAlive(lc) then State.CachedTargets = {}; return State.CachedTargets end
+	local list = {}
+	local function consider(model, plr)
+		if not model or model == lc or not model:IsA("Model") or not isAlive(model) then return end
+		if plr and (isAllyOrTeammate(plr) or isTradingOrSitting(model)) then return end
+		if plr and Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, model) then return end
+		if plr and Config.SkipSafeZoneTargets and isCharInSafeZone(model) then return end
+		local r, h = getRoot(model), getHum(model)
+		if not r or not h then return end
+		local d = (r.Position - lr.Position).Magnitude
+		if d <= Config.AttackRange * 1.35 then
+			table.insert(list, { model = model, root = r, hum = h, dist = d, isPlayer = (plr ~= nil), isRival = (model == State.ActiveRival), frozen = isTargetStunnedOrFrozen(model) })
+		end
+	end
+	if Config.TargetType == "Players" or Config.TargetType == "Both" then
+		for _, plr in ipairs(Players:GetPlayers()) do if plr ~= LP and plr.Character then consider(plr.Character, plr) end end
+	end
+	if Config.TargetType == "NPCs" or Config.TargetType == "Both" then
+		local enemies = Workspace:FindFirstChild("Enemies")
+		if enemies then for _, npc in ipairs(enemies:GetChildren()) do consider(npc, nil) end end
+	end
+	table.sort(list, function(a, b)
+		if Config.SmartRivalLock and a.isRival ~= b.isRival then return a.isRival end
+		if Config.PrioritizePlayers and a.isPlayer ~= b.isPlayer then return a.isPlayer end
+		if Config.TargetPriority == "LowestHP" then return a.hum.Health < b.hum.Health end
+		return a.dist < b.dist
+	end)
+	State.CachedTargets = list
+	return list
+end
+
+-- HIGHLIGHT
 local function updateTargetHighlight(targetModel, isRival)
 	if not Config.TargetHighlight or not targetModel or not isAlive(targetModel) then
 		if State.HighlightObj then pcall(function() State.HighlightObj:Destroy() end); State.HighlightObj = nil end
 		return
 	end
 	if not State.HighlightObj or not State.HighlightObj.Parent then
-		local hl = Instance.new("Highlight")
-		hl.Name = "TefeciTargetHL"
-		hl.FillTransparency = 0.72
-		hl.OutlineTransparency = 0
-		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
-		hl.Parent = (type(gethui) == "function" and gethui()) or CoreGui
+		local hl = Instance.new("Highlight"); hl.Name = "TefeciTargetHL"; hl.FillTransparency = 0.72; hl.OutlineTransparency = 0
+		hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop; hl.Parent = (type(gethui) == "function" and gethui()) or CoreGui
 		State.HighlightObj = hl
 	end
 	State.HighlightObj.FillColor = isRival and Color3.fromRGB(255, 45, 75) or Color3.fromRGB(56, 189, 248)
-	State.HighlightObj.OutlineColor = isRival and Color3.fromRGB(255, 220, 60) or Color3.fromRGB(255, 255, 255)
 	State.HighlightObj.Adornee = targetModel
 end
 
-local function removeESP(model)
-	local gui = State.ESPObjects[model]
-	if gui then pcall(function() gui:Destroy() end) end
-	State.ESPObjects[model] = nil
-end
-
-local function createESP(model, root, isPlayer)
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "TefeciBF_ESP"
-	gui.Size = UDim2.fromOffset(145, 26)
-	gui.StudsOffset = Vector3.new(0, 3.2, 0)
-	gui.MaxDistance = 0
-	gui.AlwaysOnTop = true
-	gui.LightInfluence = 0
-	gui.Adornee = root
-	gui.Parent = (type(gethui) == "function" and gethui()) or CoreGui
-	local lbl = Instance.new("TextLabel")
-	lbl.Name = "InfoLabel"
-	lbl.Size = UDim2.new(1, 0, 0, 15)
-	lbl.BackgroundTransparency = 1
-	lbl.Font = Enum.Font.GothamBold
-	lbl.TextSize = 11
-	lbl.TextStrokeTransparency = 0.5
-	lbl.Text = model.Name
-	lbl.Parent = gui
-	local back = Instance.new("Frame")
-	back.Name = "HealthBack"
-	back.Position = UDim2.new(0.15, 0, 0, 17)
-	back.Size = UDim2.new(0.7, 0, 0, 3)
-	back.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
-	back.BorderSizePixel = 0
-	back.Parent = gui
-	local fill = Instance.new("Frame")
-	fill.Name = "HealthFill"
-	fill.Size = UDim2.fromScale(1, 1)
-	fill.BackgroundColor3 = isPlayer and Color3.fromRGB(255, 90, 90) or Color3.fromRGB(75, 225, 125)
-	fill.BorderSizePixel = 0
-	fill.Parent = back
-	State.ESPObjects[model] = gui
-	return gui
-end
-
-local function updateESP()
-	if not State.Running then return end
-	if not Config.PlayerESP and not Config.EnemyESP and not Config.NpcESP then
-		for m in pairs(State.ESPObjects) do removeESP(m) end
-		return
-	end
-	local lr = getRoot(LP and LP.Character)
-	if not lr then return end
-	local seen = {}
-	if Config.PlayerESP then
-		local cf = Workspace:FindFirstChild("Characters")
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= LP then
-				local ch = plr.Character or (cf and cf:FindFirstChild(plr.Name))
-				local isAlly = isAllyOrTeammate(plr)
-				if ch and isAlive(ch) and (Config.ESPShowAllies or not isAlly) then
-					local r, h = getRoot(ch), getHum(ch)
-					if r and h then
-						seen[ch] = true
-						local gui = State.ESPObjects[ch]
-						if not gui or not gui.Parent then gui = createESP(ch, r, true) end
-						local pvpOff = not isPlayerPvPEnabled(plr, ch)
-						local tag = (isAlly and " [ALLY]" or "") .. (pvpOff and " [PvP OFF]" or "") .. (ch == State.ActiveRival and " [RIVAL]" or "") .. (isTargetStunnedOrFrozen(ch) and " [FROZEN]" or "")
-						gui.Adornee = r
-						gui.InfoLabel.TextColor3 = isAlly and Color3.fromRGB(110, 255, 160) or (pvpOff and Color3.fromRGB(180, 180, 180) or Color3.fromRGB(255, 110, 110))
-						gui.InfoLabel.Text = string.format("%s • %.0fm%s", plr.DisplayName, (r.Position - lr.Position).Magnitude, tag)
-						gui.HealthBack.Visible = true
-						gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1)
-					end
-				end
-			end
-		end
-	end
-	if Config.EnemyESP then
-		local en = Workspace:FindFirstChild("Enemies")
-		if en then
-			local list = {}
-			for _, n in ipairs(en:GetChildren()) do
-				if isAlive(n) then
-					local r = getRoot(n)
-					if r then table.insert(list, { m = n, r = r, d = (r.Position - lr.Position).Magnitude }) end
-				end
-			end
-			table.sort(list, function(a, b) return a.d < b.d end)
-			for i = 1, math.min(#list, 8) do
-				local it = list[i]
-				local h = getHum(it.m)
-				seen[it.m] = true
-				local gui = State.ESPObjects[it.m]
-				if not gui or not gui.Parent then gui = createESP(it.m, it.r, false) end
-				gui.Adornee = it.r
-				gui.InfoLabel.TextColor3 = Color3.fromRGB(130, 220, 255)
-				gui.InfoLabel.Text = string.format("[Enemy] %s • %.0fm", it.m.Name, it.d)
-				gui.HealthBack.Visible = true
-				if h then gui.HealthBack.HealthFill.Size = UDim2.fromScale(math.clamp(h.Health / math.max(h.MaxHealth, 1), 0, 1), 1) end
-			end
-		end
-	end
-	if Config.NpcESP then
-		local npcs = Workspace:FindFirstChild("NPCs")
-		if npcs then
-			local list = {}
-			for _, n in ipairs(npcs:GetChildren()) do
-				if n:IsA("Model") then
-					local r = getRoot(n)
-					if r then table.insert(list, { m = n, r = r, d = (r.Position - lr.Position).Magnitude }) end
-				end
-			end
-			table.sort(list, function(a, b) return a.d < b.d end)
-			for i = 1, math.min(#list, 8) do
-				local it = list[i]
-				seen[it.m] = true
-				local gui = State.ESPObjects[it.m]
-				if not gui or not gui.Parent then gui = createESP(it.m, it.r, false) end
-				gui.Adornee = it.r
-				gui.InfoLabel.TextColor3 = Color3.fromRGB(255, 220, 100)
-				gui.InfoLabel.Text = string.format("[NPC] %s • %.0fm", it.m.Name, it.d)
-				gui.HealthBack.Visible = false
-			end
-		end
-	end
-	for m in pairs(State.ESPObjects) do if not seen[m] or not m.Parent then removeESP(m) end end
-end
-
--- CONFIG SAVE / LOAD
+-- CONFIG HELPERS
 local function unpackDropVal(v) if type(v) == "table" then return tostring(v[1] or v.Title or v.Name or "") end; return tostring(v or "") end
-local function sanitizeName(s) return string.gsub(string.gsub(unpackDropVal(s), "[^%w_%-]", ""), "^%s*(.-)%s*$", "%1") end
-local function ensureCfgFolder()
-	if type(makefolder) == "function" then
-		pcall(function() if type(isfolder) ~= "function" or not isfolder(State.CfgFolder) then makefolder(State.CfgFolder) end end)
-	end
-end
-local function scanConfigs()
-	ensureCfgFolder()
-	local list, seen = {}, {}
-	if type(listfiles) == "function" then
-		local ok, f = pcall(function() return listfiles(State.CfgFolder) end)
-		if ok and type(f) == "table" then
-			for _, p in ipairs(f) do
-				local fn = string.match(tostring(p), "([^/\\]+)%.json$")
-				if fn and not seen[fn] then seen[fn] = true; table.insert(list, fn) end
-			end
-		end
-	end
-	for n in pairs(State.CfgMemory) do if not seen[n] then seen[n] = true; table.insert(list, n) end end
-	table.sort(list)
-	State.CfgList = list
-	if #list > 0 and (State.SelectedCfg == "" or not table.find(list, State.SelectedCfg)) then State.SelectedCfg = list[1] end
-	if Controls.SavedConfig then
-		pcall(function() if Controls.SavedConfig.Refresh then Controls.SavedConfig:Refresh(#list > 0 and list or { "None" }) end end)
-	end
-	return list
-end
-local function generateAutoCfgName()
-	scanConfigs()
-	local p, i = "PvP_" .. string.gsub(Config.WeaponType, "%s+", "") .. "_", 1
-	while table.find(State.CfgList, p .. i) do i = i + 1 end
-	return p .. i
-end
-local function saveConfigNamed(rawName)
-	ensureCfgFolder()
-	Config.ComboData = HttpService:JSONEncode(State.ComboSteps)
-	local name = sanitizeName(rawName)
-	if name == "" or name == "None" then name = sanitizeName(State.SelectedCfg) end
-	if name == "" or name == "None" then name = generateAutoCfgName() end
-	local js = HttpService:JSONEncode(Config)
-	State.CfgMemory[name] = js
-	if type(writefile) == "function" then
-		pcall(function() writefile(State.CfgFolder .. "/" .. name .. ".json", js); writefile(State.CfgLastFile, name) end)
-	end
-	State.SelectedCfg = name
-	scanConfigs()
-	return name
-end
-local function scheduleAutoSave()
-	if not State.Running or not Config.AutoSaveConfig or State.IsLoading then return end
-	State.AutoSaveToken = State.AutoSaveToken + 1
-	local tok = State.AutoSaveToken
-	task.delay(0.8, function()
-		if State.Running and Config.AutoSaveConfig and tok == State.AutoSaveToken then saveConfigNamed(State.SelectedCfg) end
-	end)
-end
-local function loadConfigNamed(rawName)
-	local name = sanitizeName(rawName)
-	if name == "" or name == "None" then name = sanitizeName(State.SelectedCfg) end
-	if name == "" or name == "None" then return nil end
-	local raw = State.CfgMemory[name]
-	if not raw and type(readfile) == "function" and type(isfile) == "function" and isfile(State.CfgFolder .. "/" .. name .. ".json") then
-		local ok, t = pcall(readfile, State.CfgFolder .. "/" .. name .. ".json")
-		if ok then raw = t end
-	end
-	if not raw then return nil end
-	local okJ, dec = pcall(function() return HttpService:JSONDecode(raw) end)
-	if not okJ or type(dec) ~= "table" then return nil end
-	State.IsLoading = true
-	for k, v in pairs(dec) do
-		if Config[k] ~= nil and type(Config[k]) == type(v) then
-			Config[k] = v
-			if Controls[k] then
-				pcall(function()
-					if Controls[k].Set then Controls[k]:Set(v) elseif Controls[k].Select then Controls[k]:Select(v) end
-				end)
-			end
-		end
-	end
-	local okC, steps = pcall(function() return HttpService:JSONDecode(Config.ComboData) end)
-	if okC and type(steps) == "table" and #steps > 0 then State.ComboSteps = steps; refreshComboDisplay() end
-	State.IsLoading = false
-	State.SelectedCfg = name
-	applyAdvancedLagOptimizer(Config.LagOptimization)
-	updateESP()
-	return name
-end
-local function deleteConfigNamed(rawName)
-	local name = sanitizeName(rawName)
-	if name == "" or name == "None" then name = sanitizeName(State.SelectedCfg) end
-	if name == "" or name == "None" then return false end
-	State.CfgMemory[name] = nil
-	if type(delfile) == "function" and type(isfile) == "function" and isfile(State.CfgFolder .. "/" .. name .. ".json") then
-		pcall(delfile, State.CfgFolder .. "/" .. name .. ".json")
-	end
-	if State.SelectedCfg == name then State.SelectedCfg = "" end
-	scanConfigs()
-	return true
-end
+local function scheduleAutoSave() end
 
 -- WINDUI WINDOW
 local function uiSafe(fn) local ok, res = pcall(fn); return ok and res or nil end
-local Window = WindUI:CreateWindow({
-	Title = "TEFECİ HUB • ULTRA SMART V2",
-	Icon = "sword",
-	Author = "0-Error • Fruit+Sword+Melee Combo • Ping Prediction",
-	Folder = "TefeciHub_BF",
-	Size = UDim2.fromOffset(520, 360),
-	Theme = "Dark"
-})
+local Window = WindUI:CreateWindow({ Title = "TEFECİ HUB • V4 INSTANT LOCK", Icon = "sword", Author = "0ms Aim Lock • Guaranteed Back Flash Step", Folder = "TefeciHub_BF", Size = UDim2.fromOffset(520, 360), Theme = "Dark" })
 local TabCombat = Window:Tab({ Title = "Combat", Icon = "swords" })
-local TabCombo  = Window:Tab({ Title = "Combo Builder", Icon = "layers" })
-local TabSkills = Window:Tab({ Title = "Aim & Skills", Icon = "crosshair" })
-local TabHaki   = Window:Tab({ Title = "Haki & V3/V4", Icon = "shield" })
-local TabSafe   = Window:Tab({ Title = "Safe & Ally", Icon = "zap" })
-local TabSystem = Window:Tab({ Title = "System", Icon = "settings" })
+local TabSkills = Window:Tab({ Title = "Aim & Flash", Icon = "crosshair" })
+local TabHaki   = Window:Tab({ Title = "Haki & V4", Icon = "shield" })
 
-local StatusPara = uiSafe(function() return TabCombat:Paragraph({ Title = "Combat Status", Desc = "STANDBY • PvP: OFF • Kills: 0" }) end)
-local HakiPara   = uiSafe(function() return TabHaki:Paragraph({ Title = "Haki & Race Status", Desc = "Buso: OFF | V3: OFF | V4: OFF" }) end)
-Controls.ComboPreview = uiSafe(function() return TabCombo:Paragraph({ Title = "Active Smart Combo", Desc = "" }) end)
+local StatusPara = uiSafe(function() return TabCombat:Paragraph({ Title = "Combat Status", Desc = "STANDBY" }) end)
 
-uiSafe(function()
-	TabCombat:Button({
-		Title = "⚡ Quick Enable All PvP + Auto Skills",
-		Callback = function()
-			Config.AutoEnablePvP = true; Config.SmartRivalLock = true; Config.AutoAttack = true
-			Config.SilentAim = true; Config.SilentCamTurn = true; Config.AutoCombo = true
-			Config.AutoSkill = true; Config.AutoSmartDash = true; Config.AutoMultiJump = true
-			Config.AutoRaceV4 = true; Config.TargetType = "Players"
-			for _, k in ipairs({ "AutoEnablePvP", "SmartRivalLock", "AutoAttack", "SilentAim", "SilentCamTurn", "AutoCombo", "AutoSkill", "AutoSmartDash", "AutoMultiJump", "AutoRaceV4" }) do
-				if Controls[k] and Controls[k].Set then pcall(function() Controls[k]:Set(true) end) end
-			end
-			if Controls.TargetType and Controls.TargetType.Select then pcall(function() Controls.TargetType:Select("Players") end) end
-			scheduleAutoSave()
-			WindUI:Notify({ Title = "PvP Mode", Content = "PvP + Auto Combo/Skills + V4 enabled!", Duration = 2.5 })
-		end
-	})
-end)
-Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v; scheduleAutoSave() end }) end)
-Controls.SmartRivalLock = uiSafe(function() return TabCombat:Toggle({ Title = "Ultra Smart Rival Lock", Value = Config.SmartRivalLock, Callback = function(v) Config.SmartRivalLock = v; if not v then State.ActiveRival = nil; State.LockedCamTarget = nil end; scheduleAutoSave() end }) end)
-Controls.AutoAttack = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Attack (Real Anim M1)", Value = Config.AutoAttack, Callback = function(v) Config.AutoAttack = v; scheduleAutoSave() end }) end)
-Controls.KillAura = uiSafe(function() return TabCombat:Toggle({ Title = "Kill Aura (360° Players)", Value = Config.KillAura, Callback = function(v) Config.KillAura = v; scheduleAutoSave() end }) end)
-Controls.PrioritizePlayers = uiSafe(function() return TabCombat:Toggle({ Title = "Prioritize Players", Value = Config.PrioritizePlayers, Callback = function(v) Config.PrioritizePlayers = v; scheduleAutoSave() end }) end)
-Controls.AutoFlashStepBehind = uiSafe(function() return TabCombat:Toggle({ Title = "Silent Flash Step Behind (R)", Value = Config.AutoFlashStepBehind, Callback = function(v) Config.AutoFlashStepBehind = v; scheduleAutoSave() end }) end)
-Controls.FlashStepDist = uiSafe(function() return TabCombat:Slider({ Title = "Flash Step Distance", Value = { Min = 2, Max = 10, Default = Config.FlashStepDist }, Step = 0.5, Callback = function(v) Config.FlashStepDist = v; scheduleAutoSave() end }) end)
-Controls.AutoPunishFrozen = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Punish Frozen", Value = Config.AutoPunishFrozen, Callback = function(v) Config.AutoPunishFrozen = v; scheduleAutoSave() end }) end)
-Controls.WeaponType = uiSafe(function() return TabCombat:Dropdown({ Title = "Weapon Type", Values = { "Melee", "Sword", "Blox Fruit", "Gun", "All" }, Value = Config.WeaponType, Callback = function(v) Config.WeaponType = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.TargetType = uiSafe(function() return TabCombat:Dropdown({ Title = "Target Type", Values = { "Players", "Both", "NPCs" }, Value = Config.TargetType, Callback = function(v) Config.TargetType = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.TargetPriority = uiSafe(function() return TabCombat:Dropdown({ Title = "Target Priority", Values = { "Closest", "LowestHP" }, Value = Config.TargetPriority, Callback = function(v) Config.TargetPriority = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.AttackRange = uiSafe(function() return TabCombat:Slider({ Title = "360° Target Range", Value = { Min = 15, Max = 140, Default = Config.AttackRange }, Step = 5, Callback = function(v) Config.AttackRange = v; scheduleAutoSave() end }) end)
-Controls.AutoSmartDash = uiSafe(function() return TabCombat:Toggle({ Title = "Always Smart Auto Dash", Value = Config.AutoSmartDash, Callback = function(v) Config.AutoSmartDash = v; scheduleAutoSave() end }) end)
-Controls.DashCooldown = uiSafe(function() return TabCombat:Slider({ Title = "Dash Cooldown (s)", Value = { Min = 0.20, Max = 1.20, Default = Config.DashCooldown }, Step = 0.02, Callback = function(v) Config.DashCooldown = v; scheduleAutoSave() end }) end)
-Controls.DashImpulse = uiSafe(function() return TabCombat:Slider({ Title = "Dash Micro-Impulse", Value = { Min = 0, Max = 55, Default = Config.DashImpulse }, Step = 2, Callback = function(v) Config.DashImpulse = v; scheduleAutoSave() end }) end)
-Controls.DashStrafeFlip = uiSafe(function() return TabCombat:Toggle({ Title = "Alternate Dash Strafe Side", Value = Config.DashStrafeFlip, Callback = function(v) Config.DashStrafeFlip = v; scheduleAutoSave() end }) end)
-Controls.AutoMultiJump = uiSafe(function() return TabCombat:Toggle({ Title = "Smart Jump + Dash vs Multi", Value = Config.AutoMultiJump, Callback = function(v) Config.AutoMultiJump = v; scheduleAutoSave() end }) end)
-Controls.JumpCooldown = uiSafe(function() return TabCombat:Slider({ Title = "Jump / Geppo Interval (s)", Value = { Min = 0.18, Max = 1.0, Default = Config.JumpCooldown }, Step = 0.02, Callback = function(v) Config.JumpCooldown = v; scheduleAutoSave() end }) end)
-Controls.AirFloatAssist = uiSafe(function() return TabCombat:Toggle({ Title = "Air Float / Geppo Assist", Value = Config.AirFloatAssist, Callback = function(v) Config.AirFloatAssist = v; scheduleAutoSave() end }) end)
-Controls.DashHealthThreshold = uiSafe(function() return TabCombat:Slider({ Title = "Smart Dash HP %", Value = { Min = 15, Max = 85, Default = Config.DashHealthThreshold }, Step = 5, Callback = function(v) Config.DashHealthThreshold = v; scheduleAutoSave() end }) end)
+Controls.AutoEnablePvP = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Enable PvP", Value = Config.AutoEnablePvP, Callback = function(v) Config.AutoEnablePvP = v end }) end)
+Controls.AutoAttack = uiSafe(function() return TabCombat:Toggle({ Title = "Auto Attack (Fast M1)", Value = Config.AutoAttack, Callback = function(v) Config.AutoAttack = v end }) end)
+Controls.KillAura = uiSafe(function() return TabCombat:Toggle({ Title = "Kill Aura (360°)", Value = Config.KillAura, Callback = function(v) Config.KillAura = v end }) end)
+Controls.AttackRange = uiSafe(function() return TabCombat:Slider({ Title = "PvP Lock Range", Value = { Min = 20, Max = 220, Default = Config.AttackRange }, Step = 5, Callback = function(v) Config.AttackRange = v end }) end)
 
-Controls.AutoCombo = uiSafe(function() return TabCombo:Toggle({ Title = "Enable Smart Auto Combo", Value = Config.AutoCombo, Callback = function(v) Config.AutoCombo = v; State.ComboStepIdx = 1; scheduleAutoSave() end }) end)
-Controls.ComboOnlyFrozen = uiSafe(function() return TabCombo:Toggle({ Title = "Only Combo When Frozen", Value = Config.ComboOnlyFrozen, Callback = function(v) Config.ComboOnlyFrozen = v; scheduleAutoSave() end }) end)
-Controls.AutoGenComboOnLoad = uiSafe(function() return TabCombo:Toggle({ Title = "Auto Generate From Loadout", Value = Config.AutoGenComboOnLoad, Callback = function(v) Config.AutoGenComboOnLoad = v; scheduleAutoSave() end }) end)
-uiSafe(function() TabCombo:Button({ Title = "Generate Best Meta Combo", Callback = function() local ld = generateBestComboForLoadout(); scheduleAutoSave(); WindUI:Notify({ Title = "Combo", Content = ld .. " generated!", Duration = 3 }) end }) end)
-uiSafe(function() TabCombo:Dropdown({ Title = "Manual Step Tool", Values = { "Blox Fruit", "Sword", "Melee", "Gun" }, Value = State.BuildTool, Callback = function(v) State.BuildTool = unpackDropVal(v) end }) end)
-uiSafe(function() TabCombo:Dropdown({ Title = "Manual Step Key", Values = { "V", "C", "X", "Z", "F", "M1" }, Value = State.BuildKey, Callback = function(v) State.BuildKey = unpackDropVal(v) end }) end)
-uiSafe(function() TabCombo:Slider({ Title = "Manual Step Delay (s)", Value = { Min = 0.20, Max = 1.50, Default = State.BuildDelay }, Step = 0.05, Callback = function(v) State.BuildDelay = v end }) end)
-uiSafe(function() TabCombo:Button({ Title = "+ Add Combo Step", Callback = function() table.insert(State.ComboSteps, { Tool = State.BuildTool, Key = State.BuildKey, Delay = State.BuildDelay }); refreshComboDisplay(); scheduleAutoSave() end }) end)
-uiSafe(function() TabCombo:Button({ Title = "- Remove Last Step", Callback = function() if #State.ComboSteps > 0 then table.remove(State.ComboSteps); State.ComboStepIdx = 1; refreshComboDisplay(); scheduleAutoSave() end end }) end)
-uiSafe(function() TabCombo:Button({ Title = "Clear All Steps", Callback = function() State.ComboSteps = {}; State.ComboStepIdx = 1; refreshComboDisplay(); scheduleAutoSave() end }) end)
+Controls.InstantCamSnap = uiSafe(function() return TabSkills:Toggle({ Title = "Instant Aim Lock (0ms Snap)", Value = Config.InstantCamSnap, Callback = function(v) Config.InstantCamSnap = v end }) end)
+Controls.DynamicCamLock = uiSafe(function() return TabSkills:Toggle({ Title = "Dynamic Camera Lock", Value = Config.DynamicCamLock, Callback = function(v) Config.DynamicCamLock = v end }) end)
+Controls.CamSmoothness = uiSafe(function() return TabSkills:Slider({ Title = "Cam Smoothness (If Snap OFF)", Value = { Min = 0.1, Max = 1.0, Default = Config.CamSmoothness }, Step = 0.05, Callback = function(v) Config.CamSmoothness = v end }) end)
+Controls.SilentAim = uiSafe(function() return TabSkills:Toggle({ Title = "360° Silent Aim", Value = Config.SilentAim, Callback = function(v) Config.SilentAim = v; if v then setupSilentMouseHook() end end }) end)
+Controls.AutoFlashStepBehind = uiSafe(function() return TabSkills:Toggle({ Title = "Auto Flash Step Behind (R)", Value = Config.AutoFlashStepBehind, Callback = function(v) Config.AutoFlashStepBehind = v end }) end)
+Controls.FlashStepHardTP = uiSafe(function() return TabSkills:Toggle({ Title = "Guarantee Back Pos (Micro-TP)", Value = Config.FlashStepHardTP, Callback = function(v) Config.FlashStepHardTP = v end }) end)
+Controls.FlashStepDist = uiSafe(function() return TabSkills:Slider({ Title = "Back Distance", Value = { Min = 2.5, Max = 10, Default = Config.FlashStepDist }, Step = 0.5, Callback = function(v) Config.FlashStepDist = v end }) end)
+Controls.AutoSkill = uiSafe(function() return TabSkills:Toggle({ Title = "Auto Skill (Z/X/C/V/F)", Value = Config.AutoSkill, Callback = function(v) Config.AutoSkill = v end }) end)
+Controls.SkillInterval = uiSafe(function() return TabSkills:Slider({ Title = "Skill Interval (s)", Value = { Min = 0.14, Max = 2.0, Default = Config.SkillInterval }, Step = 0.02, Callback = function(v) Config.SkillInterval = v end }) end)
 
-Controls.AutoSkill = uiSafe(function() return TabSkills:Toggle({ Title = "Auto Skill (Z / X / C / V / F)", Value = Config.AutoSkill, Callback = function(v) Config.AutoSkill = v; scheduleAutoSave() end }) end)
-Controls.SkillMode = uiSafe(function() return TabSkills:Dropdown({ Title = "Skill Mode", Values = { "Smart Priority", "Cycle All", "Single Key" }, Value = Config.SkillMode, Callback = function(v) Config.SkillMode = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.SelectedSkillKey = uiSafe(function() return TabSkills:Dropdown({ Title = "Single Skill Key", Values = SkillKeys, Value = Config.SelectedSkillKey, Callback = function(v) Config.SelectedSkillKey = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.SkillInterval = uiSafe(function() return TabSkills:Slider({ Title = "Skill Interval (s)", Value = { Min = 0.18, Max = 3.0, Default = Config.SkillInterval }, Step = 0.05, Callback = function(v) Config.SkillInterval = v; scheduleAutoSave() end }) end)
-Controls.SkillSmartAim = uiSafe(function() return TabSkills:Toggle({ Title = "Smart Skill Range Filter", Value = Config.SkillSmartAim, Callback = function(v) Config.SkillSmartAim = v; scheduleAutoSave() end }) end)
-Controls.SkillHoldCharged = uiSafe(function() return TabSkills:Toggle({ Title = "Hold Charged Skills (X/C/V)", Value = Config.SkillHoldCharged, Callback = function(v) Config.SkillHoldCharged = v; scheduleAutoSave() end }) end)
-Controls.FaceTargetOnSkill = uiSafe(function() return TabSkills:Toggle({ Title = "Snap Face Target On Skill", Value = Config.FaceTargetOnSkill, Callback = function(v) Config.FaceTargetOnSkill = v; scheduleAutoSave() end }) end)
-Controls.SilentCamTurn = uiSafe(function() return TabSkills:Toggle({ Title = "Silent Cam Turn", Value = Config.SilentCamTurn, Callback = function(v) Config.SilentCamTurn = v; scheduleAutoSave() end }) end)
-Controls.DynamicCamLock = uiSafe(function() return TabSkills:Toggle({ Title = "Dynamic Camera Lock", Value = Config.DynamicCamLock, Callback = function(v) Config.DynamicCamLock = v; scheduleAutoSave() end }) end)
-Controls.CamSmoothness = uiSafe(function() return TabSkills:Slider({ Title = "Camera Smoothness", Value = { Min = 0.08, Max = 1.0, Default = Config.CamSmoothness }, Step = 0.02, Callback = function(v) Config.CamSmoothness = v; scheduleAutoSave() end }) end)
-Controls.CamLockOnlyInCombat = uiSafe(function() return TabSkills:Toggle({ Title = "CamLock Only In Combat", Value = Config.CamLockOnlyInCombat, Callback = function(v) Config.CamLockOnlyInCombat = v; scheduleAutoSave() end }) end)
-Controls.SilentAim = uiSafe(function() return TabSkills:Toggle({ Title = "360° Silent Aim (Mouse Hook)", Value = Config.SilentAim, Callback = function(v) Config.SilentAim = v; if v then setupSilentMouseHook() end; scheduleAutoSave() end }) end)
-Controls.SilentAimPrediction = uiSafe(function() return TabSkills:Slider({ Title = "Base Aim Prediction", Value = { Min = 0, Max = 0.35, Default = Config.SilentAimPrediction }, Step = 0.01, Callback = function(v) Config.SilentAimPrediction = v; scheduleAutoSave() end }) end)
-Controls.AutoPingPrediction = uiSafe(function() return TabSkills:Toggle({ Title = "Auto Ping Prediction", Value = Config.AutoPingPrediction, Callback = function(v) Config.AutoPingPrediction = v; scheduleAutoSave() end }) end)
-Controls.HitboxExpander = uiSafe(function() return TabSkills:Toggle({ Title = "Hitbox Expander", Value = Config.HitboxExpander, Callback = function(v) Config.HitboxExpander = v; if not v then restoreHitboxes() end; scheduleAutoSave() end }) end)
-Controls.HitboxSize = uiSafe(function() return TabSkills:Slider({ Title = "Hitbox Size", Value = { Min = 4, Max = 35, Default = Config.HitboxSize }, Step = 1, Callback = function(v) Config.HitboxSize = v; scheduleAutoSave() end }) end)
-Controls.TargetHighlight = uiSafe(function() return TabSkills:Toggle({ Title = "Target Highlight", Value = Config.TargetHighlight, Callback = function(v) Config.TargetHighlight = v; if not v then updateTargetHighlight(nil) end; scheduleAutoSave() end }) end)
-Controls.PlayerESP = uiSafe(function() return TabSkills:Toggle({ Title = "Player ESP (Unlimited)", Value = Config.PlayerESP, Callback = function(v) Config.PlayerESP = v; updateESP(); scheduleAutoSave() end }) end)
-Controls.ESPShowAllies = uiSafe(function() return TabSkills:Toggle({ Title = "Show Allies in Player ESP", Value = Config.ESPShowAllies, Callback = function(v) Config.ESPShowAllies = v; updateESP(); scheduleAutoSave() end }) end)
-Controls.EnemyESP = uiSafe(function() return TabSkills:Toggle({ Title = "Enemy / Boss ESP", Value = Config.EnemyESP, Callback = function(v) Config.EnemyESP = v; updateESP(); scheduleAutoSave() end }) end)
-Controls.NpcESP = uiSafe(function() return TabSkills:Toggle({ Title = "Friendly / Quest NPC ESP", Value = Config.NpcESP, Callback = function(v) Config.NpcESP = v; updateESP(); scheduleAutoSave() end }) end)
-
-Controls.AutoBusoHaki = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Buso Haki (Aura)", Value = Config.AutoBusoHaki, Callback = function(v) Config.AutoBusoHaki = v; scheduleAutoSave() end }) end)
-Controls.AutoInstinct = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Instinct (Ken Always On)", Value = Config.AutoInstinct, Callback = function(v) Config.AutoInstinct = v; scheduleAutoSave() end }) end)
-Controls.SmartKenTrick = uiSafe(function() return TabHaki:Toggle({ Title = "Smart Ken Trick", Value = Config.SmartKenTrick, Callback = function(v) Config.SmartKenTrick = v; scheduleAutoSave() end }) end)
-Controls.HideInstinctUI = uiSafe(function() return TabHaki:Toggle({ Title = "Hide Instinct UI & Blur", Value = Config.HideInstinctUI, Callback = function(v) Config.HideInstinctUI = v; if v then applyHideInstinctUI() end; scheduleAutoSave() end }) end)
-Controls.AutoRaceV3 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V3 (No-Stop Silent)", Value = Config.AutoRaceV3, Callback = function(v) Config.AutoRaceV3 = v; scheduleAutoSave() end }) end)
-Controls.AutoRaceV4 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V4 (Auto On Full)", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v; scheduleAutoSave() end }) end)
-Controls.HakiCheckInterval = uiSafe(function() return TabHaki:Slider({ Title = "Haki/Race Check (s)", Value = { Min = 0.4, Max = 5.0, Default = Config.HakiCheckInterval }, Step = 0.1, Callback = function(v) Config.HakiCheckInterval = v; scheduleAutoSave() end }) end)
-
-Controls.PauseInSafeZone = uiSafe(function() return TabSafe:Toggle({ Title = "Auto Pause In SafeZone", Value = Config.PauseInSafeZone, Callback = function(v) Config.PauseInSafeZone = v; scheduleAutoSave() end }) end)
-Controls.SkipSafeZoneTargets = uiSafe(function() return TabSafe:Toggle({ Title = "Skip SafeZone Targets", Value = Config.SkipSafeZoneTargets, Callback = function(v) Config.SkipSafeZoneTargets = v; scheduleAutoSave() end }) end)
-Controls.SkipPvPOffTargets = uiSafe(function() return TabSafe:Toggle({ Title = "Skip PvP OFF Players", Value = Config.SkipPvPOffTargets, Callback = function(v) Config.SkipPvPOffTargets = v; scheduleAutoSave() end }) end)
-Controls.SkipAllies = uiSafe(function() return TabSafe:Toggle({ Title = "Skip Allies / Crew / Marines", Value = Config.SkipAllies, Callback = function(v) Config.SkipAllies = v; table.clear(State.AllyCache); scheduleAutoSave() end }) end)
-Controls.SkipFriends = uiSafe(function() return TabSafe:Toggle({ Title = "Skip Roblox Friends", Value = Config.SkipFriends, Callback = function(v) Config.SkipFriends = v; table.clear(State.AllyCache); scheduleAutoSave() end }) end)
-Controls.AntiStun = uiSafe(function() return TabSafe:Toggle({ Title = "Anti-Stun & Anti-Knockback", Value = Config.AntiStun, Callback = function(v) Config.AntiStun = v; scheduleAutoSave() end }) end)
-Controls.AntiAFK = uiSafe(function() return TabSafe:Toggle({ Title = "Anti-AFK (Prevent Idle Kick)", Value = Config.AntiAFK, Callback = function(v) Config.AntiAFK = v; scheduleAutoSave() end }) end)
-
-Controls.Language = uiSafe(function() return TabSystem:Dropdown({ Title = "Language (14+ Flags)", Values = LangOptions, Value = Config.Language, Callback = function(v) Config.Language = unpackDropVal(v); scheduleAutoSave() end }) end)
-Controls.LagOptimization = uiSafe(function() return TabSystem:Toggle({ Title = "Ultra FPS Optimizer", Value = Config.LagOptimization, Callback = function(v) Config.LagOptimization = v; applyAdvancedLagOptimizer(v); scheduleAutoSave() end }) end)
-Controls.AutoLagOptimizer = uiSafe(function() return TabSystem:Toggle({ Title = "Auto Lag Optimizer (FPS < 35)", Value = Config.AutoLagOptimizer, Callback = function(v) Config.AutoLagOptimizer = v; scheduleAutoSave() end }) end)
-Controls.AutoSaveConfig = uiSafe(function() return TabSystem:Toggle({ Title = "Auto Save Config", Value = Config.AutoSaveConfig, Callback = function(v) Config.AutoSaveConfig = v; if v then scheduleAutoSave() end end }) end)
-Controls.AutoLoadConfig = uiSafe(function() return TabSystem:Toggle({ Title = "Auto Load Config", Value = Config.AutoLoadConfig, Callback = function(v) Config.AutoLoadConfig = v; scheduleAutoSave() end }) end)
-
-scanConfigs()
-Controls.SavedConfig = uiSafe(function() return TabSystem:Dropdown({ Title = "Saved Configs", Values = #State.CfgList > 0 and State.CfgList or { "None" }, Value = State.CfgList[1] or "None", Callback = function(v) local s = sanitizeName(v); if s ~= "" and s ~= "None" then State.SelectedCfg = s end end }) end)
-uiSafe(function() TabSystem:Input({ Title = "Config Name (Empty = Auto)", Placeholder = "e.g. Dough_CDK_GH", Callback = function(t) State.InputCfgName = tostring(t or "") end }) end)
-uiSafe(function() TabSystem:Button({ Title = "Create / Save Config", Callback = function() local nm = saveConfigNamed(State.InputCfgName); if nm then WindUI:Notify({ Title = "Config", Content = "Saved: " .. nm, Duration = 2 }) end end }) end)
-uiSafe(function() TabSystem:Button({ Title = "Load Selected Config", Callback = function() local nm = loadConfigNamed(State.SelectedCfg); WindUI:Notify({ Title = "Config", Content = nm and ("Loaded: " .. nm) or "Not found!", Duration = 2 }) end }) end)
-uiSafe(function() TabSystem:Button({ Title = "Delete Selected Config", Callback = function() if deleteConfigNamed(State.SelectedCfg) then WindUI:Notify({ Title = "Config", Content = "Deleted!", Duration = 2 }) end end }) end)
+Controls.AutoRaceV3 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V3", Value = Config.AutoRaceV3, Callback = function(v) Config.AutoRaceV3 = v end }) end)
+Controls.AutoRaceV4 = uiSafe(function() return TabHaki:Toggle({ Title = "Auto Race V4", Value = Config.AutoRaceV4, Callback = function(v) Config.AutoRaceV4 = v end }) end)
+Controls.LagOptimization = uiSafe(function() return TabHaki:Toggle({ Title = "Ultra FPS Optimizer", Value = Config.LagOptimization, Callback = function(v) Config.LagOptimization = v; applyAdvancedLagOptimizer(v) end }) end)
 
 local function unloadHub()
-	if Config.AutoSaveConfig then saveConfigNamed(State.SelectedCfg) end
 	State.Running = false
 	pcall(function() RunService:UnbindFromRenderStep(CAM_BIND) end)
-	restoreHitboxes()
-	updateTargetHighlight(nil)
-	for _, c in ipairs(State.Conns) do pcall(function() c:Disconnect() end) end
-	State.Conns = {}
-	for _, c in ipairs(State.CharConns) do pcall(function() c:Disconnect() end) end
-	State.CharConns = {}
-	for _, th in ipairs(State.Threads) do if th and coroutine.status(th) ~= "dead" then pcall(task.cancel, th) end end
-	State.Threads = {}
-	for m in pairs(State.ESPObjects) do removeESP(m) end
+	restoreHitboxes(); updateTargetHighlight(nil)
+	for _, c in ipairs(State.Conns) do pcall(function() c:Disconnect() end) end; State.Conns = {}
+	for _, th in ipairs(State.Threads) do if th and coroutine.status(th) ~= "dead" then pcall(task.cancel, th) end end; State.Threads = {}
 	pcall(function() Window:Destroy() end)
 	if env[HUB_TAG] == unloadHub then env[HUB_TAG] = nil end
 end
 env[HUB_TAG] = unloadHub
-uiSafe(function() TabSystem:Button({ Title = "Unload Hub", Callback = unloadHub }) end)
 
 -- STARTUP
-Config.LagOptimization = true
-pcall(function() if Controls.LagOptimization and Controls.LagOptimization.Set then Controls.LagOptimization:Set(true) end end)
-applyAdvancedLagOptimizer(true)
-hookSafeZoneFolder()
-hookSafeZoneNotifications()
-if LP then
-	addConn(LP.Idled:Connect(function()
-		if State.Running and Config.AntiAFK then pcall(function() VirtualUser:CaptureController(); VirtualUser:ClickButton2(Vector2.new()) end) end
-	end))
-end
-
-local function clearCombatLocksOnDeath()
-	State.CurrentTarget = nil; State.LockedCamTarget = nil; State.CamTargetLockUntil = 0; State.ActiveRival = nil; State.TargetName = "None"
-	State.LastDamageTime = 0; State.KenUntil = 0; State.InCombat = false; State.AirJumpCount = 0
-	table.clear(State.SkillCooldownUntil)
-	State.DeadLockUntil = tick() + 3.0
-	table.clear(State.ThreatMap)
-	restoreHitboxes()
-	updateTargetHighlight(nil)
-end
-
-local function hookDamageDash(char)
-	for _, c in ipairs(State.CharConns) do pcall(function() c:Disconnect() end) end
-	table.clear(State.CharConns)
-	local hum = getHum(char)
-	if not hum then return end
-	State.LastHealth = hum.Health
-	table.insert(State.CharConns, hum.Died:Connect(function() if State.Running then clearCombatLocksOnDeath() end end))
-	table.insert(State.CharConns, hum.HealthChanged:Connect(function(newHp)
-		if not State.Running or tick() < State.DeadLockUntil then return end
-		if newHp <= 0 then clearCombatLocksOnDeath(); return end
-		if State.LastHealth and newHp < State.LastHealth then
-			local dmg = State.LastHealth - newHp
-			State.LastDamageTime = tick()
-			State.KenUntil = tick() + 1.8
-			local attacker = Config.SmartRivalLock and detectAttackerOnDamage() or nil
-			if Config.AutoSmartDash then
-				local hpPct, burstPct = (newHp / math.max(hum.MaxHealth, 1)) * 100, (dmg / math.max(hum.MaxHealth, 1)) * 100
-				if hpPct <= Config.DashHealthThreshold then doSmartGameDash("LOW HP", attacker)
-				elseif burstPct >= 9 then doSmartGameDash("BURST", attacker)
-				else doSmartGameDash("STRAFE", attacker) end
-			end
-		end
-		State.LastHealth = newHp
-	end))
-end
-if LP and LP.Character then hookDamageDash(LP.Character) end
-if LP then
-	addConn(LP.CharacterAdded:Connect(function(c)
-		if State.Running then clearCombatLocksOnDeath(); State.DeadLockUntil = 0; task.wait(0.2); hookDamageDash(c) end
-	end))
-end
-
-setupSilentMouseHook()
-setupDynamicCamLock()
-addConn(Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(function() if State.Running then setupDynamicCamLock() end end))
-if Config.AutoLoadConfig and type(readfile) == "function" and type(isfile) == "function" and isfile(State.CfgLastFile) then
-	local okL, last = pcall(readfile, State.CfgLastFile)
-	if okL and type(last) == "string" then loadConfigNamed(last) end
-end
-if Config.AutoGenComboOnLoad or #State.ComboSteps == 0 then generateBestComboForLoadout() end
+applyAdvancedLagOptimizer(Config.LagOptimization); hookSafeZoneFolder(); hookSafeZoneNotifications()
+setupSilentMouseHook(); setupDynamicCamLock()
+generateBestComboForLoadout()
 
 local frames, lastTick = 0, os.clock()
 addConn(RunService.RenderStepped:Connect(function()
 	if not State.Running then return end
-	frames = frames + 1
-	local now = os.clock()
+	frames = frames + 1; local now = os.clock()
 	if now - lastTick >= 1 then
-		local fps = math.floor(frames / (now - lastTick) + 0.5)
-		State.Fps = fps
-		frames = 0
-		lastTick = now
+		State.Fps = math.floor(frames / (now - lastTick) + 0.5); frames = 0; lastTick = now
 		pcall(function()
-			local ns = Stats:FindFirstChild("Network")
-			local ssi = ns and ns:FindFirstChild("ServerStatsItem")
-			local dp = ssi and ssi:FindFirstChild("Data Ping")
-			if dp and type(dp.GetValue) == "function" then State.PingMs = math.floor(dp:GetValue() + 0.5) end
+			local dp = Stats.Network.ServerStatsItem["Data Ping"]
+			if dp and dp.GetValue then State.PingMs = math.floor(dp:GetValue() + 0.5) end
 		end)
-		if Config.AutoLagOptimizer and not Config.LagOptimization and fps > 0 and fps < 35 then
-			State.LowFpsStreak = State.LowFpsStreak + 1
-			if State.LowFpsStreak >= 2 then
-				State.LowFpsStreak = 0
-				Config.LagOptimization = true
-				pcall(function() Controls.LagOptimization:Set(true) end)
-				applyAdvancedLagOptimizer(true)
-			end
-		else
-			State.LowFpsStreak = 0
-		end
 	end
 end))
 
+-- HER HEARTBEAT'TE ANLIK HEDEF & YÖN SENKRONU
 addConn(RunService.Heartbeat:Connect(function()
 	if not State.Running then return end
-	local lc = LP and LP.Character
-	local hum = getHum(lc)
-	local lr = getRoot(lc)
+	local lc, hum, lr = LP and LP.Character, getHum(LP and LP.Character), getRoot(LP and LP.Character)
 	if not lc or not hum or not lr or hum.Health <= 0 or hum.Sit or tick() < State.DeadLockUntil then return end
-	if Config.AntiStun then
-		if hum.PlatformStand then hum.PlatformStand = false end
-		if hum.WalkSpeed < 12 then hum.WalkSpeed = 16 end
-		for _, o in ipairs(lc:GetChildren()) do
-			if o:IsA("BodyVelocity") or o:IsA("BodyAngularVelocity") or o:IsA("LinearVelocity") then o:Destroy() end
-		end
-	end
-	local now = tick()
-	if now - State.LastHeartbeatScan < 0.05 then return end
-	State.LastHeartbeatScan = now
-	if Config.PauseInSafeZone and State.InSafeZone then
-		if State.CurrentTarget ~= nil then
-			State.CurrentTarget = nil; State.LockedCamTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil)
-		end
-		return
-	end
-	if State.CurrentTarget and (not isAlive(State.CurrentTarget) or isTradingOrSitting(State.CurrentTarget)) then
-		State.CurrentTarget = nil; State.TargetName = "None"; updateTargetHighlight(nil)
-	end
-	if State.ActiveRival and (not isAlive(State.ActiveRival) or isTradingOrSitting(State.ActiveRival)) then State.ActiveRival = nil end
-	if (Config.TargetType == "Players" or Config.TargetType == "Both") and Config.PrioritizePlayers then
-		local bestC, bestD = nil, Config.AttackRange
-		for _, plr in ipairs(Players:GetPlayers()) do
-			if plr ~= LP and plr.Character and not isAllyOrTeammate(plr) then
-				local pc = plr.Character
-				local pr = getRoot(pc)
-				if pr and isAlive(pc) and not isTradingOrSitting(pc) and not (Config.SkipPvPOffTargets and not isPlayerPvPEnabled(plr, pc)) then
-					local d = (pr.Position - lr.Position).Magnitude
-					if d <= bestD and not (Config.SkipSafeZoneTargets and isCharInSafeZone(pc)) then bestD = d; bestC = pc end
-				end
-			end
-		end
-		if bestC and State.CurrentTarget ~= bestC then
-			State.CurrentTarget = bestC
-			State.TargetName = bestC.Name
-			State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
-			updateTargetHighlight(bestC, bestC == State.ActiveRival)
-		end
+	local target = pickInstantTarget()
+	State.CurrentTarget = target
+	if target then
+		State.TargetName = target.Name
+		local tr = getRoot(target)
+		if tr then State.TargetDist = math.floor((tr.Position - lr.Position).Magnitude * 10 + 0.5) / 10 end
+		updateTargetHighlight(target, target == State.ActiveRival)
+		if Config.FaceTargetOnSkill then snapCharacterToTarget(target) end
+	else
+		State.TargetName = "None"; State.TargetDist = 0; updateTargetHighlight(nil)
 	end
 end))
 
 spawnLoop(function()
 	while State.Running do
 		updatePlayerZoneAndPvPState()
-		local lc = LP and LP.Character
-		local hum = getHum(lc)
+		local lc, hum = LP and LP.Character, getHum(LP and LP.Character)
 		if lc and hum and hum.Health > 0 and not hum.Sit and tick() >= State.DeadLockUntil then
-			if Config.PauseInSafeZone and State.InSafeZone then
-				applyHitboxExpander({})
-				updateTargetHighlight(nil)
-				State.CurrentTarget = nil
-				State.LockedCamTarget = nil
-				State.NearbyEnemyCount = 0
-				State.Status = "SAFE ZONE • PROTECTED"
-			else
-				local targets = getNearbyTargets()
-				applyHitboxExpander(targets)
-				local top = targets[1]
-				State.NearbyEnemyCount = #targets
-				if top and isAlive(top.model) and not (top.isPlayer and isTradingOrSitting(top.model)) then
-					local target = top.model
-					State.CurrentTarget = target
-					State.TargetName = target.Name
-					State.TargetDist = math.floor(top.dist * 10 + 0.5) / 10
-					State.TargetHP = math.floor(top.hum.Health + 0.5)
-					State.TargetFrozen = top.frozen
-					updateTargetHighlight(target, top.isRival)
-
-					if Config.AutoMultiJump and #targets >= 2 then
-						doSmartJump(target)
-						if #targets >= 3 or top.dist < 22 then doSmartGameDash("MULTI", target) end
-					end
-					if Config.AutoFlashStepBehind or (Config.AutoPunishFrozen and top.frozen) then doFlashStepBehind(target) end
-					if Config.AutoSmartDash then
-						local hpPct = (hum.Health / math.max(hum.MaxHealth, 1)) * 100
-						if hpPct <= Config.DashHealthThreshold then doSmartGameDash("LOW HP", target)
-						elseif top.dist > 22 and top.dist <= 65 then doSmartGameDash("GAP CLOSE", target)
-						elseif top.dist < 18 and not top.frozen then doSmartGameDash("STRAFE", target) end
-					end
-					if Config.AutoAttack or Config.KillAura then
-						State.Status = (Config.AutoPunishFrozen and top.frozen) and "PUNISHING FROZEN!" or (top.isRival and "FIGHTING RIVAL!" or (Config.KillAura and "KILL AURA" or "ATTACKING"))
-						local multi = {}
-						if Config.KillAura then for i = 1, math.min(#targets, 6) do table.insert(multi, targets[i].model) end end
-						performRealAttack(target, multi)
-					end
-
-					if Config.AutoCombo and #State.ComboSteps > 0 and (not Config.ComboOnlyFrozen or top.frozen) then
-						if tick() >= State.NextComboAt then
-							local step = State.ComboSteps[State.ComboStepIdx]
-							State.ComboStepIdx = (State.ComboStepIdx % #State.ComboSteps) + 1
-							if step and isSkillReady(step.Key, step.Tool) then
-								triggerBloxSkill(step.Key, step.Tool, target)
-								State.NextComboAt = tick() + (tonumber(step.Delay) or 0.38)
-								State.Status = "COMBO [" .. step.Tool .. " " .. step.Key .. "]"
-							else
-								State.NextComboAt = tick() + 0.05
-							end
-						end
-					elseif Config.AutoSkill and (tick() - State.LastSkill >= Config.SkillInterval) then
-						local k = pickNextAutoSkill(top.dist, top.frozen)
-						if k and triggerBloxSkill(k, nil, target) then
-							State.LastSkill = tick()
-							State.Status = "SKILL [" .. tostring(k) .. "]"
-						end
-					end
-				else
-					updateTargetHighlight(nil)
-					State.CurrentTarget = nil
-					State.TargetName = "None"
-					State.TargetDist = 0
-					State.TargetHP = 0
-					State.TargetFrozen = false
-					State.Status = "STANDBY"
+			local targets = getNearbyTargets()
+			applyHitboxExpander(targets)
+			local top = targets[1]
+			if top and isAlive(top.model) then
+				local target = top.model
+				State.TargetHP = math.floor(top.hum.Health + 0.5)
+				if Config.AutoFlashStepBehind or (Config.AutoPunishFrozen and top.frozen) then
+					doFlashStepBehind(target)
 				end
+				if Config.AutoMultiJump and #targets >= 2 then doSmartJump(target) end
+				if Config.AutoSmartDash then
+					local hpPct = (hum.Health / math.max(hum.MaxHealth, 1)) * 100
+					if hpPct <= Config.DashHealthThreshold then doSmartGameDash("LOW HP", target)
+					elseif top.dist > 22 and top.dist <= 65 then doSmartGameDash("GAP CLOSE", target) end
+				end
+				if Config.AutoAttack or Config.KillAura then
+					local multi = {}
+					if Config.KillAura then for i = 1, math.min(#targets, 5) do table.insert(multi, targets[i].model) end end
+					performRealAttack(target, multi)
+				end
+				if Config.AutoSkill and (tick() - State.LastSkill >= Config.SkillInterval) then
+					local k = pickNextAutoSkill(top.dist, top.frozen)
+					if k and triggerBloxSkill(k, nil, target) then State.LastSkill = tick(); State.Status = "SKILL [" .. k .. "]" end
+				end
+			else
+				State.Status = "STANDBY"
 			end
-		else
-			applyHitboxExpander({})
-			updateTargetHighlight(nil)
-			State.CurrentTarget = nil
-			State.NearbyEnemyCount = 0
 		end
 		task.wait(0.06)
 	end
 end)
 
 spawnLoop(function() while State.Running do stepHakiRaceAndPvP(); task.wait(0.35) end end)
-spawnLoop(function() while State.Running do if Config.PlayerESP or Config.EnemyESP or Config.NpcESP then pcall(updateESP) end; task.wait(0.6) end end)
 spawnLoop(function()
 	while State.Running do
-		task.wait(0.8)
-		if not State.Running then break end
-		local frz = State.TargetFrozen and " [FROZEN!]" or ""
-		local rvl = (State.ActiveRival == State.CurrentTarget and State.CurrentTarget ~= nil) and " [RIVAL]" or ""
+		task.wait(0.75)
 		if StatusPara then
 			pcall(function()
-				StatusPara:SetDesc(string.format("%s | PvP: %s | SafeZone: %s | Enemies: %d\nTarget: %s%s%s (%.1fm) | HP: %d | Kills: %d | FPS: %d | Ping: %dms",
-					State.Status, State.InPvP and "ON" or "OFF", State.InSafeZone and "YES" or "NO", State.NearbyEnemyCount,
-					State.TargetName, rvl, frz, State.TargetDist, State.TargetHP, State.Kills, State.Fps, State.PingMs))
-			end)
-		end
-		local c = LP and LP.Character
-		local buso = c and c:FindFirstChild("HasBuso") ~= nil
-		local v4 = c and (c:FindFirstChild("RaceTransformed") ~= nil or c:GetAttribute("RaceTransformed") == true)
-		local v4Status = v4 and "TRANSFORMED" or ((Config.AutoRaceV4 and c and isRaceV4Ready(c)) and "READY" or (Config.AutoRaceV4 and "CHARGING" or "OFF"))
-		if HakiPara then
-			pcall(function()
-				HakiPara:SetDesc(string.format("Buso: %s | Ken: %s | V3: %s | V4: %s\nLang: %s",
-					buso and "ACTIVE" or "OFF", Config.SmartKenTrick and "SMART" or (Config.AutoInstinct and "ON" or "OFF"),
-					Config.AutoRaceV3 and "AUTO" or "OFF", v4Status, tostring(Config.Language)))
+				StatusPara:SetDesc(string.format("%s | Target: %s (%.1fm) | HP: %d | FPS: %d | Ping: %dms",
+					State.Status, State.TargetName, State.TargetDist, State.TargetHP, State.Fps, State.PingMs))
 			end)
 		end
 	end
