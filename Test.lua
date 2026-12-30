@@ -196,6 +196,8 @@ local TargetConfig = {
 local function buildDefaultConfig()
 	return {
 		MobileSafeMode = TargetConfig.Defaults.MobileSafeMode,
+		SmartCombat = true,
+		SilentBlock = true,
 		AutoBlock = false,
 		AutoParry = false,
 		ParryMode = TargetConfig.Defaults.ParryMode,
@@ -291,6 +293,7 @@ local State = {
 	NPCs = {},
 	NPCSet = setmetatable({}, { __mode = "k" }),
 	NPCRefs = setmetatable({}, { __mode = "k" }),
+	PendingModels = setmetatable({}, { __mode = "k" }),
 	WatchedFolders = setmetatable({}, { __mode = "k" }),
 	BanditCache = setmetatable({}, { __mode = "k" }),
 	HookHums = setmetatable({}, { __mode = "k" }),
@@ -621,7 +624,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- COMBAT & WEAPON-GATED SMART AI (KILIÇ KONTROLÜ + AKILLI BLOK/PARRY/DASH)
+-- COMBAT & SILENT BLOCK + SMART AI
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -681,20 +684,37 @@ local function pressKeyCode(kc, holdTime)
 	end)
 end
 
+local function sendRemoteBlock(stateBool)
+	if not CombatRemote or not CombatRemote.Parent then
+		CombatRemote = getRemote(TargetConfig.Paths.CombatCategory, TargetConfig.Paths.CombatRemote)
+	end
+	if not CombatRemote then return false end
+	local ok = pcall(function()
+		if CombatRemote:IsA("RemoteFunction") then
+			CombatRemote:InvokeServer("Block", stateBool)
+		else
+			CombatRemote:FireServer("Block", stateBool)
+		end
+	end)
+	return ok
+end
+
 local function releaseBlock(targetChar)
 	if not State.Blocking then
 		if targetChar == nil or State.BlockTarget == targetChar then State.BlockTarget = nil end
 		return
 	end
 	if targetChar and State.BlockTarget and State.BlockTarget ~= targetChar then return end
-	State.BlkTok = State.BlkTok + 1
-	if not State.TouchBtns.Block then refreshTouchButtons() end
-	if State.TouchBtns.Block then touchCasButton(State.TouchBtns.Block, false, 89) end
-	if not isMobileMode() then
-		local blkKey = KeyMap[string.upper(Config.Keys.Parry or "F")]
-		if blkKey then pcall(function() VIM:SendKeyEvent(false, blkKey, false, game) end) end
+	State.BlkTok += 1
+	sendRemoteBlock(false)
+	if not Config.SilentBlock then
+		if not State.TouchBtns.Block then refreshTouchButtons() end
+		if State.TouchBtns.Block then touchCasButton(State.TouchBtns.Block, false, 89) end
+		if not isMobileMode() then
+			local blkKey = KeyMap[string.upper(Config.Keys.Parry or "F")]
+			if blkKey then pcall(function() VIM:SendKeyEvent(false, blkKey, false, game) end) end
+		end
 	end
-	if CombatRemote then pcall(function() CombatRemote:FireServer("Block", false) end) end
 	State.Blocking = false
 	State.BlockTarget = nil
 	State.BlkUntil = 0
@@ -753,29 +773,31 @@ local function doBlock(dur, targetChar)
 		return false
 	end
 
-	if not State.TouchBtns.Block then refreshTouchButtons() end
 	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.22, 0.95)
 	local now = os.clock()
 	if State.Blocking then
 		if targetChar then State.BlockTarget = targetChar end
 		State.BlkUntil = math.max(State.BlkUntil, now + hold)
-		State.Status = "BLOCKING"
+		sendRemoteBlock(true)
+		State.Status = Config.SilentBlock and "SILENT BLOCK" or "BLOCKING"
 		return true
 	end
 
 	State.Blocking = true
 	State.BlockTarget = targetChar
-	State.BlkTok = State.BlkTok + 1
+	State.BlkTok += 1
 	State.BlkUntil = now + hold
 	local tok = State.BlkTok
-	State.Status = "BLOCKING"
+	State.Status = Config.SilentBlock and "SILENT BLOCK" or "BLOCKING"
 
-	local ok = false
-	if CombatRemote and pcall(function() CombatRemote:FireServer("Block", true) end) then ok = true end
-	if State.TouchBtns.Block and touchCasButton(State.TouchBtns.Block, true, 89) then ok = true end
-	if not isMobileMode() then
-		local blkKey = KeyMap[string.upper(Config.Keys.Parry or "F")]
-		if blkKey and pcall(function() VIM:SendKeyEvent(true, blkKey, false, game) end) then ok = true end
+	local ok = sendRemoteBlock(true)
+	if not Config.SilentBlock then
+		if not State.TouchBtns.Block then refreshTouchButtons() end
+		if State.TouchBtns.Block and touchCasButton(State.TouchBtns.Block, true, 89) then ok = true end
+		if not isMobileMode() then
+			local blkKey = KeyMap[string.upper(Config.Keys.Parry or "F")]
+			if blkKey and pcall(function() VIM:SendKeyEvent(true, blkKey, false, game) end) then ok = true end
+		end
 	end
 
 	if not ok then
@@ -800,7 +822,7 @@ local function doParry(targetChar, holdOverride)
 	if targetChar and not hasCharacterWeapon(targetChar) then return false end
 	if targetChar and State.ParriedUntil[targetChar] and now < State.ParriedUntil[targetChar] then return false end
 
-	if State.Blocking then
+	if State.Blocking and not Config.SilentBlock then
 		releaseBlock()
 		task.wait(0.015)
 		if not State.Running then return false end
@@ -811,7 +833,7 @@ local function doParry(targetChar, holdOverride)
 		State.LastParry = os.clock()
 		State.CounterUntil = State.LastParry + 0.55
 		if targetChar then State.ParriedUntil[targetChar] = State.LastParry + 0.22 end
-		State.Status = "PARRY!"
+		State.Status = Config.SilentBlock and "SILENT PARRY!" or "PARRY!"
 		return true
 	end
 	return false
@@ -1014,16 +1036,16 @@ local function engageGuardForEnemy(eChar, hitSec)
 			return doSmartDash(false, "DASH EVADE")
 		end
 	end
-	if Config.DashOnAttack and not Config.AutoParry and not Config.AutoBlock then
+	if Config.DashOnAttack and not Config.AutoParry and not Config.AutoBlock and not Config.SmartCombat then
 		return doSmartDash(false, "DASH DODGE")
 	end
 
-	local hold = math.clamp((tonumber(hitSec) or 0.26) * 0.90 + 0.18, 0.26, 0.70)
-	if Config.AutoParry then
-		local okP = doParry(eChar, math.min(hold, 0.45))
+	local hold = math.clamp((tonumber(hitSec) or 0.26) * 0.95 + 0.22, 0.28, 0.75)
+	if Config.AutoParry or Config.SmartCombat then
+		local okP = doParry(eChar, math.min(hold, 0.48))
 		if okP then return true end
 	end
-	if Config.AutoBlock then
+	if Config.AutoBlock or Config.SmartCombat then
 		return doBlock(hold, eChar)
 	end
 	if Config.AutoSmartDash or Config.DashOnAttack then
@@ -1099,7 +1121,8 @@ local function scheduleEnemy(eChar, trk)
 
 	State.ThreatUntil[eChar] = now + math.clamp(hitSec + 0.35, 0.45, 1.0)
 
-	if not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack then return end
+	local guardEnabled = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack
+	if not guardEnabled then return end
 
 	local schedUntil = State.ScheduledHits[trk]
 	if schedUntil and now < schedUntil then return end
@@ -1116,7 +1139,7 @@ local function scheduleEnemy(eChar, trk)
 		end))
 	end
 
-	local isParry = Config.AutoParry == true
+	local isParry = (Config.AutoParry or Config.SmartCombat) == true
 	local delaySec = computeImpactDelay(trk, hitSec, isParry)
 
 	if delaySec <= 0.04 then
@@ -1144,6 +1167,15 @@ local function attachEnemy(c)
 		addConn(h.AnimationPlayed:Connect(function(t)
 			if State.Running then scheduleEnemy(c, t) end
 		end))
+		addConn(h.Died:Connect(function()
+			State.NPCSet[c] = nil
+			State.NPCRefs[c] = nil
+			State.ThreatUntil[c] = nil
+			if State.BlockTarget == c then releaseBlock(c) end
+			local gui = State.ESPObjects[c]
+			if gui then pcall(function() gui:Destroy() end) end
+			State.ESPObjects[c] = nil
+		end))
 		for _, playingTrk in ipairs(h:GetPlayingAnimationTracks()) do
 			scheduleEnemy(c, playingTrk)
 		end
@@ -1156,8 +1188,19 @@ local function attachEnemy(c)
 				if State.BlockTarget == c then releaseBlock(c) end
 			end
 		end))
+		addConn(c.AncestryChanged:Connect(function(_, parent)
+			if not parent then
+				State.NPCSet[c] = nil
+				State.NPCRefs[c] = nil
+				State.ThreatUntil[c] = nil
+				if State.BlockTarget == c then releaseBlock(c) end
+				local gui = State.ESPObjects[c]
+				if gui then pcall(function() gui:Destroy() end) end
+				State.ESPObjects[c] = nil
+			end
+		end))
 		local function onAttackAttr()
-			if not State.Running or (not Config.AutoBlock and not Config.AutoParry and not Config.AutoSmartDash and not Config.DashOnAttack) then return end
+			if not State.Running or not (Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack) then return end
 			if not hasCharacterWeapon(LP.Character) or not hasCharacterWeapon(c) then return end
 			if c:GetAttribute(TargetConfig.Attributes.Attacking) == true or c:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
 				local lr, er = getRoot(LP.Character), getRoot(c)
@@ -1192,7 +1235,22 @@ local function registerPossibleNPC(m)
 	if not State.Running or not m or not m:IsA("Model") or m == LP.Character then return end
 	local hum = m:FindFirstChildOfClass("Humanoid")
 	local root = m:FindFirstChild("HumanoidRootPart") or m:FindFirstChild("Torso") or m.PrimaryPart
-	if not hum or hum.Health <= 0 or not root then return end
+	if not hum or not root then
+		if not State.PendingModels[m] then
+			State.PendingModels[m] = true
+			addConn(m.ChildAdded:Connect(function(ch)
+				if not State.Running or not m.Parent then return end
+				if ch:IsA("Humanoid") or ch.Name == "HumanoidRootPart" or ch.Name == "Torso" then
+					task.defer(function()
+						if State.Running and m.Parent then registerPossibleNPC(m) end
+					end)
+				end
+			end))
+		end
+		return
+	end
+	if hum.Health <= 0 then return end
+	State.BanditCache[m] = nil
 	State.NPCRefs[m] = { Hum = hum, Root = root }
 	if not State.NPCSet[m] then
 		State.NPCSet[m] = true
@@ -1213,10 +1271,13 @@ local function watchEntityContainer(container)
 		if not State.Running then return end
 		if desc:IsA("Model") then
 			task.spawn(function()
-				local h = desc:FindFirstChildOfClass("Humanoid") or desc:WaitForChild("Humanoid", 3)
-				if State.Running and desc.Parent and h then registerPossibleNPC(desc) end
+				local h = desc:FindFirstChildOfClass("Humanoid") or desc:WaitForChild("Humanoid", 6)
+				if State.Running and desc.Parent and h then
+					desc:WaitForChild("HumanoidRootPart", 4)
+					if State.Running and desc.Parent then registerPossibleNPC(desc) end
+				end
 			end)
-		elseif desc:IsA("Humanoid") and desc.Parent and desc.Parent:IsA("Model") then
+		elseif (desc:IsA("Humanoid") or desc.Name == "HumanoidRootPart") and desc.Parent and desc.Parent:IsA("Model") then
 			task.defer(function()
 				if State.Running and desc.Parent then registerPossibleNPC(desc.Parent) end
 			end)
@@ -1881,11 +1942,11 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (Sadece Kılıçlıyken Savaş/Combat Skill • Silahsız Düşmana Blok Yok)
+-- SWEEP & COMBAT STEP (Smart Combat + Silent Block)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
-	State.SweepCount = State.SweepCount + 1
+	State.SweepCount += 1
 	State.NextSweepAt = os.clock() + TargetConfig.Window.SweepIntervalSeconds
 	refreshNPCs()
 	scanCombatButtonsAndSkills()
@@ -1896,7 +1957,7 @@ local function runFiveMinuteSweep(reason)
 end
 
 local function stepCombat()
-	local anyCombat = Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoLight or Config.AutoSmartDash or Config.DashOnAttack or Config.AutoSkill
+	local anyCombat = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoLight or Config.AutoSmartDash or Config.DashOnAttack or Config.AutoSkill
 	if not anyCombat then
 		if State.Blocking then releaseBlock() end
 		State.TargetName, State.TargetDist = "None", 0
@@ -1935,7 +1996,7 @@ local function stepCombat()
 	local bestHp = math.huge
 	local isLowestHp = Config.TargetPriority == "LowestHP"
 	local anyThreatActive = false
-	local wantGuard = Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack
+	local wantGuard = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack
 
 	for i = 1, #State.NPCs do
 		local c = State.NPCs[i]
@@ -1992,7 +2053,7 @@ local function stepCombat()
 		if not bt.Parent or not isAlive(bt) or not bInGuardRange
 			or not hasCharacterWeapon(bt)
 			or (not isEnemyAttackingState(bt) and now >= State.BlkUntil)
-			or not (Config.AutoBlock or Config.AutoParry) then
+			or not (Config.SmartCombat or Config.AutoBlock or Config.AutoParry) then
 			releaseBlock(bt)
 		end
 	end
@@ -2003,8 +2064,8 @@ local function stepCombat()
 		local enemyAtk = isEnemyAttackingState(bestC)
 		if bestD <= meleeRange then
 			if not enemyAtk or now < State.CounterUntil then
-				if Config.AutoHeavy then doHeavy() end
-				if Config.AutoLight then doLight() end
+				if Config.AutoHeavy or (Config.SmartCombat and now < State.CounterUntil) then doHeavy() end
+				if Config.AutoLight or (Config.SmartCombat and not enemyAtk) then doLight() end
 			end
 		end
 	else
@@ -2129,7 +2190,7 @@ end
 
 local function scheduleAutoSave()
 	if ConfigSystem.IsSyncingUI or not Config.AutoSave or not State.Running then return end
-	ConfigSystem.AutoSaveToken = ConfigSystem.AutoSaveToken + 1
+	ConfigSystem.AutoSaveToken += 1
 	local tok = ConfigSystem.AutoSaveToken
 	task.delay(0.5, function()
 		if State.Running and Config.AutoSave and ConfigSystem.AutoSaveToken == tok then
@@ -2305,15 +2366,19 @@ local function bindDropdown(tab, key, title, values, cb)
 end
 
 -- COMBAT TAB
+bindToggle(tCombat, "SmartCombat", "Smart Combat (Akıllı Savaş)", "Kılıçlı tehdide göre silent block/parry + counter M1/Heavy yönetir")
+bindToggle(tCombat, "SilentBlock", "Silent Block (Butonsuz)", "Tuş/buton basmadan CombatRemote üzerinden sessiz blok yapar", function()
+	if not Config.SilentBlock then releaseBlock() end
+end)
 bindToggle(tCombat, "AutoParry", "Auto Parry (Kılıçlı Saldırıda)", "Sadece elinde kılıç varken ve kılıçlı düşman saldırırken parry atar", function()
 	refreshTouchButtons()
-	if not Config.AutoParry and not Config.AutoBlock then releaseBlock() end
+	if not Config.AutoParry and not Config.AutoBlock and not Config.SmartCombat then releaseBlock() end
 end)
 bindDropdown(tCombat, "ParryMode", "Parry Timing Mode", TargetConfig.ParryModes)
 bindSlider(tCombat, "ParryLeadMs", "Timed Parry Lead (ms)", "Timed modunda vuruştan önce blok/parry payı", 80, 350, 10)
 bindToggle(tCombat, "AutoBlock", "Auto Block (Akıllı Kılıç Blok)", "Düşmanda kılıç yoksa veya saldırmıyorsa asla blok yapmaz", function()
 	refreshTouchButtons()
-	if not Config.AutoBlock and not Config.AutoParry then releaseBlock() end
+	if not Config.AutoBlock and not Config.AutoParry and not Config.SmartCombat then releaseBlock() end
 end)
 bindDropdown(tCombat, "TargetMode", "Target Mode (PvP/NPC)", TargetConfig.TargetModes, refreshNPCs)
 bindToggle(tCombat, "FacingFilter", "Facing Dot Filter", "Sadece sana dönük saldırılarda blok/parry atar")
@@ -2348,7 +2413,10 @@ tCombat:Button({
 
 -- SKILLS & ESP TAB
 bindToggle(tSkills, "OnlyCombatSkills", "Only Combat Skills", "Normal/utility yetenekleri eleyip sadece combat skillerini kullanır", scanCombatButtonsAndSkills)
-bindToggle(tSkills, "BanditESP", "Slim Bandit ESP", "Yakındaki haydutların mesafe ve canını gösterir", updateBanditESP)
+bindToggle(tSkills, "BanditESP", "Slim Bandit ESP", "Yeni doğanlar dahil haydutların mesafe ve canını gösterir", function(v)
+	if v then refreshNPCs() end
+	updateBanditESP()
+end)
 bindToggle(tSkills, "QuickSkillBar", "Right Race Skill Bar", "Sağ üstte sadece combat skillerini gösterir", function(v)
 	if v then scanCombatButtonsAndSkills() end
 	if State.QuickBarFrame then State.QuickBarFrame.Visible = v end
@@ -2363,7 +2431,7 @@ bindSlider(tSkills, "SkillInterval", "Skill Interval (s)", "Skiller arası bekle
 
 tSkills:Button({
 	Title = "Refresh Combat Skills & NPCs",
-	Desc = "Combat skillerini ve NPC'leri hemen tarar",
+	Desc = "Combat skillerini ve yeni doğan NPC'leri hemen tarar",
 	Callback = function()
 		runFiveMinuteSweep("Manual")
 		notifyUser("Skills", "Combat skilleri yenilendi (" .. #State.ActiveCombatIds .. ")", 2, "sparkles")
@@ -2529,6 +2597,19 @@ addConn(Players.PlayerRemoving:Connect(function(plr)
 	end
 end))
 
+addConn(Workspace.DescendantAdded:Connect(function(desc)
+	if not State.Running then return end
+	if desc:IsA("Model") then
+		task.defer(function()
+			if State.Running and desc.Parent then registerPossibleNPC(desc) end
+		end)
+	elseif (desc:IsA("Humanoid") or desc.Name == "HumanoidRootPart") and desc.Parent and desc.Parent:IsA("Model") then
+		task.defer(function()
+			if State.Running and desc.Parent then registerPossibleNPC(desc.Parent) end
+		end)
+	end
+end))
+
 refreshNPCs()
 buildQuickSkillBar(safeUIParent())
 
@@ -2550,7 +2631,6 @@ if Config.LagOptimization and not LagOpt.Active then
 	end
 end
 
--- FPS SAYACI (HAFİF)
 local fpsFrames, fpsLast = 0, os.clock()
 addConn(RunService.Heartbeat:Connect(function(dt)
 	if not State.Running then return end
@@ -2564,7 +2644,6 @@ addConn(RunService.Heartbeat:Connect(function(dt)
 	end
 end))
 
--- COMBAT DÖNGÜSÜ (0.025s = Hızlı Refleks + Animasyon Zamanlaması)
 spawnLoop(function()
 	while State.Running do
 		stepCombat()
@@ -2576,7 +2655,7 @@ spawnLoop(runFishingLoop)
 
 spawnLoop(function()
 	while State.Running do
-		task.wait(5)
+		task.wait(2.5)
 		if State.Running then
 			refreshNPCs()
 			if Config.QuickSkillBar then scanCombatButtonsAndSkills() end
