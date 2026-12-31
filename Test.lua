@@ -126,12 +126,13 @@ local TargetConfig = {
 		DashCooldown = 0.95,
 		MinCombatEnergyPct = 25,
 		CriticalPostureRatio = 0.78,
+		RetreatHealthPercent = 30,
 		SkillInterval = 2.2,
 		FishSellLimit = 5,
 		EnergyResetPercent = 15,
 		SkillMode = "Cycle All",
 		ParryMode = "Instant",
-		TargetPriority = "Closest",
+		TargetPriority = "ThreatFirst",
 		TargetMode = "NPC",
 		FacingDotThreshold = 0.20,
 		Theme = "Dark",
@@ -140,7 +141,7 @@ local TargetConfig = {
 	},
 	SkillModes = { "Cycle All", "Single Selected" },
 	ParryModes = { "Instant", "Timed" },
-	TargetPriorities = { "Closest", "LowestHP", "ThreatFirst" },
+	TargetPriorities = { "ThreatFirst", "Closest", "LowestHP" },
 	TargetModes = { "NPC", "Player", "Both" },
 	Themes = { "Dark", "Rose", "Emerald", "Amber", "Violet", "Light" },
 	Paths = {
@@ -202,12 +203,14 @@ local function buildDefaultConfig()
 		SmartCombat = true,
 		SilentBlock = true,
 		AutoFaceTarget = true,
+		AutoRetreat = true,
+		RetreatHealthPercent = TargetConfig.Defaults.RetreatHealthPercent,
 		AutoBlock = false,
 		AutoParry = false,
 		ParryMode = TargetConfig.Defaults.ParryMode,
 		ParryLeadMs = TargetConfig.Defaults.ParryLeadMs,
 		AutoHeavy = false,
-		AutoLight = false,
+		AutoLight = true,
 		AutoEquipWeapon = false,
 		AutoSmartDash = false,
 		DashOnAttack = false,
@@ -267,7 +270,8 @@ local State = {
 	Running = true,
 	IsMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled,
 	Sprinting = false,
-	LastSprintTry = 0,
+	SprintSent = false,
+	LastSprintToggle = 0,
 	Blocking = false,
 	BlockTarget = nil,
 	BlkTok = 0,
@@ -277,6 +281,8 @@ local State = {
 	LastLight = 0,
 	LastDash = 0,
 	LastSkill = 0,
+	LastRetreat = 0,
+	RetreatUntil = 0,
 	CounterUntil = 0,
 	ComboCount = 0,
 	SkillIdx = 1,
@@ -631,7 +637,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- AKILLI SAVUNMA + MESAFE + STAMINA + COUNTER ZİNCİRİ
+-- AKILLI SAVUNMA + DASH-ONLY KAÇIŞ + TEK SEFERLİK SPRINT + COUNTER
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -692,10 +698,15 @@ local function pressKeyCode(kc, holdTime)
 	end)
 end
 
+-- Sprint'i yalnızca durum değiştiğinde (bir kez) tetikle; her karede tıklayıp durdurmayı önle
 local function setSprintState(wantSprint)
+	local now = os.clock()
 	if wantSprint then
-		if State.Sprinting then return end
+		if State.Sprinting and State.SprintSent then return end
+		if (now - State.LastSprintToggle) < 0.85 then return end
 		State.Sprinting = true
+		State.SprintSent = true
+		State.LastSprintToggle = now
 		if CombatRemote and CombatRemote.Parent then
 			pcall(function() CombatRemote:FireServer("Sprint", true) end)
 		end
@@ -707,8 +718,10 @@ local function setSprintState(wantSprint)
 			pcall(function() VIM:SendKeyEvent(true, Enum.KeyCode.LeftShift, false, game) end)
 		end
 	else
-		if not State.Sprinting then return end
+		if not State.Sprinting and not State.SprintSent then return end
 		State.Sprinting = false
+		State.SprintSent = false
+		State.LastSprintToggle = now
 		if CombatRemote and CombatRemote.Parent then
 			pcall(function() CombatRemote:FireServer("Sprint", false) end)
 		end
@@ -806,6 +819,12 @@ local function getEnergyPct()
 	return p
 end
 
+local function getOwnHealthPct(char)
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.MaxHealth <= 0 then return 100 end
+	return math.floor(math.clamp((hum.Health / hum.MaxHealth) * 100, 0, 100) + 0.5)
+end
+
 local function hasEnoughCombatEnergy(minPct)
 	local energy = getEnergyPct()
 	if energy == nil then return true end
@@ -814,30 +833,24 @@ end
 
 local function stepSmartSprint()
 	if not State.Running or not Config.AutoSprint then
-		if State.Sprinting then setSprintState(false) end
+		if State.Sprinting or State.SprintSent then setSprintState(false) end
 		return
 	end
 	local char = LP.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 or State.Blocking or isSelfStunned(char) then
-		if State.Sprinting then setSprintState(false) end
+		if State.Sprinting or State.SprintSent then setSprintState(false) end
 		return
 	end
 	if not hasEnoughCombatEnergy(TargetConfig.Defaults.MinCombatEnergyPct) then
-		if State.Sprinting then setSprintState(false) end
+		if State.Sprinting or State.SprintSent then setSprintState(false) end
 		return
 	end
 	local moving = hum.MoveDirection.Magnitude > 0.05
 	if moving then
-		if not State.Sprinting then
-			setSprintState(true)
-		elseif isMobileMode() and (os.clock() - State.LastSprintTry) >= 1.2 then
-			State.LastSprintTry = os.clock()
-			if not State.TouchBtns.Sprint then refreshTouchButtons() end
-			if State.TouchBtns.Sprint then touchCasButton(State.TouchBtns.Sprint, true, 94) end
-		end
+		setSprintState(true)
 	else
-		if State.Sprinting then setSprintState(false) end
+		setSprintState(false)
 	end
 end
 
@@ -984,6 +997,19 @@ local function doSmartDash(isManual, reasonTag, isEvade)
 	return sent
 end
 
+-- MoveTo yok: geri çekilme/kaçış tamamen Dash-only
+local function performDashRetreat(reasonTag)
+	if not Config.AutoRetreat then return false end
+	local now = os.clock()
+	if (now - State.LastRetreat) < 1.0 then return false end
+	local ok = doSmartDash(false, reasonTag or "DASH RETREAT", true)
+	if ok then
+		State.LastRetreat = now
+		State.RetreatUntil = now + 0.45
+	end
+	return ok
+end
+
 local function doHeavy()
 	local now = os.clock()
 	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastHeavy) < 0.55 then return false end
@@ -1009,7 +1035,7 @@ end
 
 local function doLight()
 	local now = os.clock()
-	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastLight) < 0.22 then return false end
+	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastLight) < 0.20 then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
 	local sent = false
 	if CombatRemote and pcall(function() CombatRemote:FireServer("Light") end) then sent = true end
@@ -1025,7 +1051,7 @@ local function doLight()
 	if sent then
 		State.LastLight = now
 		State.ComboCount += 1
-		State.Status = "M1 x" .. State.ComboCount
+		State.Status = "AUTO M1 x" .. State.ComboCount
 	end
 	return sent
 end
@@ -1150,8 +1176,10 @@ local function engageGuardForEnemy(eChar, hitSec)
 	State.ThreatUntil[eChar] = os.clock() + 0.55
 	local posture = getOwnPostureRatio()
 	local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
+	local lowHp = getOwnHealthPct(LP.Character) <= (tonumber(Config.RetreatHealthPercent) or 30)
 
-	if guardBroken or posture >= TargetConfig.Defaults.CriticalPostureRatio then
+	if guardBroken or posture >= TargetConfig.Defaults.CriticalPostureRatio or lowHp then
+		performDashRetreat("DASH EVADE")
 		if Config.AutoSmartDash or Config.DashOnAttack then
 			return doSmartDash(false, "DASH EVADE", true)
 		end
@@ -1204,6 +1232,7 @@ local function scheduleEnemy(eChar, trk)
 
 	if cd.FeintIds[id] then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
+		performDashRetreat("FEINT DASH")
 		if Config.AutoSmartDash or Config.DashOnAttack then doSmartDash(false, "FEINT DASH", true) end
 		State.Status = "FEINT"
 		return
@@ -1674,7 +1703,7 @@ local function buildQuickSkillBar(parentGui)
 		end
 	end))
 	addConn(UserInputService.InputChanged:Connect(function(inp)
-		if qbDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
+		if qbDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType.Touch) then
 			local delta = inp.Position - qbDragStart
 			qb.Position = UDim2.new(qbStartPos.X.Scale, qbStartPos.X.Offset + delta.X, qbStartPos.Y.Scale, qbStartPos.Y.Offset + delta.Y)
 		end
@@ -2072,7 +2101,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (Risk-Skorlu Hedef + Guard Break Zinciri + Silent Parry)
+-- SWEEP & COMBAT STEP (Dash-Only Retreat + Tek Seferlik Sprint + Silent Parry)
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -2089,7 +2118,7 @@ end
 local function stepCombat()
 	stepSmartSprint()
 
-	local anyCombat = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoLight or Config.AutoSmartDash or Config.DashOnAttack or Config.AutoSkill
+	local anyCombat = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoLight or Config.AutoSmartDash or Config.DashOnAttack or Config.AutoSkill or Config.AutoRetreat
 	if not anyCombat then
 		if State.Blocking then releaseBlock() end
 		State.TargetName, State.TargetDist = "None", 0
@@ -2227,20 +2256,28 @@ local function stepCombat()
 		State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
 		local enemyAtk = isEnemyAttackingState(bestC)
 		local enemyBlocking = isEnemyBlockingState(bestC)
+		local ownHpPct = getOwnHealthPct(lc)
+		local lowHp = ownHpPct <= (tonumber(Config.RetreatHealthPercent) or 30)
 
-		if bestD <= meleeRange then
+		if Config.AutoRetreat and lowHp and bestD <= (meleeRange + 2) then
+			performDashRetreat("LOW HP DASH")
+		end
+
+		if bestD <= meleeRange and now >= State.RetreatUntil then
 			faceTargetSmooth(lr, bestRoot)
 			if not enemyAtk or now < State.CounterUntil then
 				local inCounter = now < State.CounterUntil
 				local wantHeavy = Config.AutoHeavy
 					or (Config.SmartCombat and (inCounter or enemyBlocking or State.ComboCount >= 3))
 				if wantHeavy and doHeavy() then
-					-- Guard break veya counter ağır saldırı yapıldı
-				elseif Config.AutoLight or (Config.SmartCombat and not enemyAtk and not enemyBlocking) then
+					if Config.AutoRetreat and Config.SmartCombat and not lowHp then
+						performDashRetreat("HIT & FADE DASH")
+					end
+				elseif Config.AutoLight then
 					doLight()
 				end
 			end
-		else
+		elseif bestD > meleeRange then
 			State.ComboCount = 0
 		end
 	else
@@ -2548,12 +2585,16 @@ local function bindDropdown(tab, key, title, values, cb)
 end
 
 -- COMBAT TAB
-bindToggle(tCombat, "AutoSprint", "Auto Sprint (Stamina Korumalı)", "Hareket ederken otomatik koşar; enerji %25 altında ve blokta durur", function(v)
-	if not v then setSprintState(false) end
-end)
+bindToggle(tCombat, "AutoLight", "Auto M1 (Otomatik Hafif Saldırı)", "Yakındaki hedefe akıllı M1 kombo zinciri uygular")
+bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik / Guard Break)", "Counter penceresinde veya blok kıran durumda ağır saldırı atar", refreshTouchButtons)
 bindToggle(tCombat, "SmartCombat", "Smart Combat (Savunma + Counter)", "Vuruş anı silent parry/block + saldırı sonu kritik Heavy + M1 kombo")
 bindToggle(tCombat, "SilentBlock", "Silent Block (Butonsuz)", "Tuş/buton basmadan CombatRemote üzerinden sessiz blok yapar", function()
 	if not Config.SilentBlock then releaseBlock() end
+end)
+bindToggle(tCombat, "AutoRetreat", "Dash Retreat (Dash-Only Kaçış)", "MoveTo olmadan can düşünce, guard kırılınca veya kombo sonu Dash atar")
+bindSlider(tCombat, "RetreatHealthPercent", "Retreat HP %", "Can bu yüzdede iken Dash kaçışı devreye girer", 10, 65, 5)
+bindToggle(tCombat, "AutoSprint", "Auto Sprint (Tek Seferlik)", "Hareket başlayınca tek sefer Sprint açar; her döngüde tıklayıp durdurmaz", function(v)
+	if not v then setSprintState(false) end
 end)
 bindToggle(tCombat, "AutoFaceTarget", "Soft Aim (Hedefe Hizala)", "Yakın saldırı ve skill sırasında karakteri hedefe yumuşakça çevirir")
 bindToggle(tCombat, "AutoParry", "Auto Parry (Kılıçlı Saldırıda)", "Sadece elinde kılıç varken ve kılıçlı düşman saldırırken parry atar", function()
@@ -2572,8 +2613,6 @@ bindToggle(tCombat, "AnimAutoLearn", "Anim ID Auto-Learner", "Yeni saldırı ani
 bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash (Mesafe/Kaçış)", "Takip menzilinde enerji >= %25 ise mesafe kapatır; posture >= %78 veya Feint'te kaçar", refreshTouchButtons)
 bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Saldırı/Feint Kaçış)", "Posture kritikse veya Feint gelirse kaçış Dash'i kullanır", refreshTouchButtons)
 bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.35, 3.0, 0.05)
-bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik)", "Counter penceresinde ve yakından ağır saldırı atar", refreshTouchButtons)
-bindToggle(tCombat, "AutoLight", "Auto Light (M1)", "Yakındaki hedefe otomatik hafif saldırı yapar")
 bindToggle(tCombat, "AutoEquipWeapon", "Auto Equip Weapon", "Silah elinde değilse otomatik kuşanır")
 bindToggle(tCombat, "AutoSkill", "Auto Skill (Sadece Kılıçlı)", "Elinde kılıç varken ve hedefte düşman varken combat skillerini kullanır", scanCombatButtonsAndSkills)
 bindToggle(tCombat, "MobileSafeMode", "Mobile Safe Mode", "PC tuş simülasyonunu kapatır", releaseBlock)
