@@ -127,6 +127,7 @@ local TargetConfig = {
 		MinCombatEnergyPct = 25,
 		CriticalPostureRatio = 0.78,
 		RetreatHealthPercent = 30,
+		AimSmoothness = 9,
 		SkillInterval = 2.2,
 		FishSellLimit = 5,
 		EnergyResetPercent = 15,
@@ -203,6 +204,7 @@ local function buildDefaultConfig()
 		SmartCombat = true,
 		SilentBlock = true,
 		AutoFaceTarget = true,
+		AimSmoothness = TargetConfig.Defaults.AimSmoothness,
 		AutoRetreat = true,
 		RetreatHealthPercent = TargetConfig.Defaults.RetreatHealthPercent,
 		AutoBlock = false,
@@ -294,6 +296,9 @@ local State = {
 	NextSweepAt = os.clock() + TargetConfig.Window.SweepIntervalSeconds,
 	TargetName = "None",
 	TargetDist = 0,
+	ActiveAimTarget = nil,
+	ActiveAimRoot = nil,
+	AimJitterPhase = 0,
 	Status = "STANDBY",
 	TouchBtns = { Block = nil, Heavy = nil, Dash = nil, Sprint = nil },
 	ActiveCombatIds = {},
@@ -637,7 +642,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- AKILLI SAVUNMA + DASH-ONLY KAÇIŞ + TEK SEFERLİK SPRINT + COUNTER
+-- İNSAN GİBİ HEDEF DÖNÜŞÜ + SHIFTLOCK KAMERA + AKILLI SAVUNMA
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -698,7 +703,6 @@ local function pressKeyCode(kc, holdTime)
 	end)
 end
 
--- Sprint'i yalnızca durum değiştiğinde (bir kez) tetikle; her karede tıklayıp durdurmayı önle
 local function setSprintState(wantSprint)
 	local now = os.clock()
 	if wantSprint then
@@ -854,12 +858,69 @@ local function stepSmartSprint()
 	end
 end
 
-local function faceTargetSmooth(ownRoot, enemyRoot)
-	if not Config.AutoFaceTarget or not ownRoot or not enemyRoot then return end
-	local targetPos = Vector3.new(enemyRoot.Position.X, ownRoot.Position.Y, enemyRoot.Position.Z)
-	if (targetPos - ownRoot.Position).Magnitude < 0.1 then return end
-	local goalCF = CFrame.lookAt(ownRoot.Position, targetPos)
-	ownRoot.CFrame = ownRoot.CFrame:Lerp(goalCF, 0.45)
+local function isShiftLockActive(hum)
+	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+		return true
+	end
+	if hum and hum.AutoRotate == false then
+		return true
+	end
+	return false
+end
+
+-- İnsan gibi yumuşak hedefe dönme + ShiftLock açıkken kamerayı doğal hizalama (RenderStepped)
+local function stepHumanAimAndCamera(dt)
+	if not State.Running or not Config.AutoFaceTarget then return end
+	local enemyChar = State.ActiveAimTarget
+	local enemyRoot = State.ActiveAimRoot
+	if not enemyChar or not enemyChar.Parent or not enemyRoot or not enemyRoot.Parent then return end
+
+	local lc = LP.Character
+	if not lc or isSelfStunned(lc) then return end
+	local ownRoot = lc:FindFirstChild("HumanoidRootPart") or lc:FindFirstChild("Torso") or lc.PrimaryPart
+	local hum = lc:FindFirstChildOfClass("Humanoid")
+	if not ownRoot or not hum or hum.Health <= 0 then return end
+
+	-- Oyuncu sağ tıkla kamerayı manuel çeviriyorsa müdahale etme
+	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
+
+	local dist = (enemyRoot.Position - ownRoot.Position).Magnitude
+	if dist < 0.5 or dist > (Config.DetectionRange + 2) then return end
+
+	-- İnsan refleksi: hafif hız öngörüsü + çok düşük organik mikro-salınım
+	State.AimJitterPhase += dt * 4.2
+	local vel = enemyRoot.AssemblyLinearVelocity
+	local predicted = enemyRoot.Position + Vector3.new(vel.X, 0, vel.Z) * 0.045
+	local microYaw = math.sin(State.AimJitterPhase) * 0.018
+	local microPitch = math.cos(State.AimJitterPhase * 0.7) * 0.008
+
+	local smooth = math.clamp(tonumber(Config.AimSmoothness) or 9, 3, 22)
+	local alpha = 1 - math.exp(-smooth * math.clamp(dt, 0.001, 0.05))
+
+	local cam = Workspace.CurrentCamera
+	local shiftLock = isShiftLockActive(hum)
+
+	if shiftLock and cam then
+		-- ShiftLock açık: kamerayı hedef gövde hizasına yumuşakça döndür (karakter kamerayı doğal takip eder)
+		local camPos = cam.CFrame.Position
+		local aimPoint = predicted + Vector3.new(0, 0.6, 0)
+		local lookDir = (aimPoint - camPos)
+		if lookDir.Magnitude > 0.1 then
+			local baseGoal = CFrame.lookAt(camPos, aimPoint) * CFrame.Angles(microPitch, microYaw, 0)
+			-- ShiftLock omuz ofsetini korumak için mevcut kamera rotasyonunu yumuşak harmanla
+			local rotOnly = baseGoal.Rotation
+			local curRot = cam.CFrame.Rotation
+			local blendedRot = curRot:Lerp(rotOnly, alpha)
+			cam.CFrame = CFrame.new(camPos) * blendedRot
+		end
+	else
+		-- Normal kamera: karakter gövdesini yatay eksende insan hızında hedefe çevir
+		local flatTarget = Vector3.new(predicted.X, ownRoot.Position.Y, predicted.Z)
+		if (flatTarget - ownRoot.Position).Magnitude > 0.15 then
+			local goalCF = CFrame.lookAt(ownRoot.Position, flatTarget) * CFrame.Angles(0, microYaw, 0)
+			ownRoot.CFrame = ownRoot.CFrame:Lerp(goalCF, alpha)
+		end
+	end
 end
 
 local function isEnemyBlockingState(char)
@@ -997,7 +1058,6 @@ local function doSmartDash(isManual, reasonTag, isEvade)
 	return sent
 end
 
--- MoveTo yok: geri çekilme/kaçış tamamen Dash-only
 local function performDashRetreat(reasonTag)
 	if not Config.AutoRetreat then return false end
 	local now = os.clock()
@@ -1172,7 +1232,8 @@ local function engageGuardForEnemy(eChar, hitSec)
 
 	if not isEnemyFacingMe(ownRoot, enemyRoot, dist) then return false end
 
-	faceTargetSmooth(ownRoot, enemyRoot)
+	State.ActiveAimTarget = eChar
+	State.ActiveAimRoot = enemyRoot
 	State.ThreatUntil[eChar] = os.clock() + 0.55
 	local posture = getOwnPostureRatio()
 	local guardBroken = LP.Character and LP.Character:GetAttribute(TargetConfig.Attributes.GuardBroken) == true
@@ -1323,6 +1384,10 @@ local function attachEnemy(c)
 			State.NPCRefs[c] = nil
 			State.ThreatUntil[c] = nil
 			if State.BlockTarget == c then releaseBlock(c) end
+			if State.ActiveAimTarget == c then
+				State.ActiveAimTarget = nil
+				State.ActiveAimRoot = nil
+			end
 			local gui = State.ESPObjects[c]
 			if gui then pcall(function() gui:Destroy() end) end
 			State.ESPObjects[c] = nil
@@ -1345,6 +1410,10 @@ local function attachEnemy(c)
 				State.NPCRefs[c] = nil
 				State.ThreatUntil[c] = nil
 				if State.BlockTarget == c then releaseBlock(c) end
+				if State.ActiveAimTarget == c then
+					State.ActiveAimTarget = nil
+					State.ActiveAimRoot = nil
+				end
 				local gui = State.ESPObjects[c]
 				if gui then pcall(function() gui:Destroy() end) end
 				State.ESPObjects[c] = nil
@@ -1703,7 +1772,7 @@ local function buildQuickSkillBar(parentGui)
 		end
 	end))
 	addConn(UserInputService.InputChanged:Connect(function(inp)
-		if qbDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType.Touch) then
+		if qbDragging and (inp.UserInputType == Enum.UserInputType.MouseMovement or inp.UserInputType == Enum.UserInputType.Touch) then
 			local delta = inp.Position - qbDragStart
 			qb.Position = UDim2.new(qbStartPos.X.Scale, qbStartPos.X.Offset + delta.X, qbStartPos.Y.Scale, qbStartPos.Y.Offset + delta.Y)
 		end
@@ -2101,7 +2170,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & COMBAT STEP (Dash-Only Retreat + Tek Seferlik Sprint + Silent Parry)
+-- SWEEP & COMBAT STEP
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -2121,6 +2190,8 @@ local function stepCombat()
 	local anyCombat = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoHeavy or Config.AutoLight or Config.AutoSmartDash or Config.DashOnAttack or Config.AutoSkill or Config.AutoRetreat
 	if not anyCombat then
 		if State.Blocking then releaseBlock() end
+		State.ActiveAimTarget = nil
+		State.ActiveAimRoot = nil
 		State.TargetName, State.TargetDist = "None", 0
 		State.Status = Config.AutoFishFarm and "FISHING" or (State.Sprinting and "SPRINTING" or "STANDBY")
 		return
@@ -2130,12 +2201,16 @@ local function stepCombat()
 	local lr = getRoot(lc)
 	if not lc or not lr or not isAlive(lc) then
 		if State.Blocking then releaseBlock() end
+		State.ActiveAimTarget = nil
+		State.ActiveAimRoot = nil
 		State.Status = "RESPAWNING"
 		return
 	end
 
 	if isSelfStunned(lc) then
 		if State.Blocking then releaseBlock() end
+		State.ActiveAimTarget = nil
+		State.ActiveAimRoot = nil
 		State.Status = "STUNNED"
 		return
 	end
@@ -2143,6 +2218,8 @@ local function stepCombat()
 	local heldWeapon = getHeldWeapon(Config.AutoEquipWeapon)
 	if heldWeapon == nil then
 		if State.Blocking then releaseBlock() end
+		State.ActiveAimTarget = nil
+		State.ActiveAimRoot = nil
 		State.TargetName, State.TargetDist = "None", 0
 		State.Status = State.Sprinting and "SPRINTING (NO SWORD)" or "NO SWORD"
 		return
@@ -2254,6 +2331,8 @@ local function stepCombat()
 	if bestC and bestRoot then
 		State.TargetName = bestC.Name
 		State.TargetDist = math.floor(bestD * 10 + 0.5) / 10
+		State.ActiveAimTarget = bestC
+		State.ActiveAimRoot = bestRoot
 		local enemyAtk = isEnemyAttackingState(bestC)
 		local enemyBlocking = isEnemyBlockingState(bestC)
 		local ownHpPct = getOwnHealthPct(lc)
@@ -2264,7 +2343,6 @@ local function stepCombat()
 		end
 
 		if bestD <= meleeRange and now >= State.RetreatUntil then
-			faceTargetSmooth(lr, bestRoot)
 			if not enemyAtk or now < State.CounterUntil then
 				local inCounter = now < State.CounterUntil
 				local wantHeavy = Config.AutoHeavy
@@ -2282,6 +2360,8 @@ local function stepCombat()
 		end
 	else
 		State.TargetName, State.TargetDist = "None", 0
+		State.ActiveAimTarget = nil
+		State.ActiveAimRoot = nil
 		State.ComboCount = 0
 		if not State.Blocking and not anyThreatActive then
 			State.Status = State.Sprinting and "SPRINTING" or "STANDBY"
@@ -2307,7 +2387,6 @@ local function stepCombat()
 				end
 			end
 			if chosen then
-				if bestRoot then faceTargetSmooth(lr, bestRoot) end
 				if triggerSkill(chosen) then
 					State.SkillCooldowns[chosen.Id] = now + (chosen.Cd or 4)
 					State.LastSkill = now
@@ -2488,6 +2567,8 @@ end
 local function unloadHub()
 	if Config.AutoSave then pcall(saveConfigPreset, ConfigSystem.Selected, true) end
 	State.Running = false
+	State.ActiveAimTarget = nil
+	State.ActiveAimRoot = nil
 	LagOpt.Active = false
 	clearLagQueue()
 	pcall(function() RunService:Set3dRenderingEnabled(true) end)
@@ -2585,6 +2666,8 @@ local function bindDropdown(tab, key, title, values, cb)
 end
 
 -- COMBAT TAB
+bindToggle(tCombat, "AutoFaceTarget", "Human Aim + ShiftLock Cam", "İnsan gibi yumuşak hedef dönüşü; ShiftLock açıksa kamerayı da akıcı döndürür")
+bindSlider(tCombat, "AimSmoothness", "Human Aim Smoothness", "Düşük = daha doğal insan dönüşü, Yüksek = hızlı tepki", 3, 22, 1)
 bindToggle(tCombat, "AutoLight", "Auto M1 (Otomatik Hafif Saldırı)", "Yakındaki hedefe akıllı M1 kombo zinciri uygular")
 bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik / Guard Break)", "Counter penceresinde veya blok kıran durumda ağır saldırı atar", refreshTouchButtons)
 bindToggle(tCombat, "SmartCombat", "Smart Combat (Savunma + Counter)", "Vuruş anı silent parry/block + saldırı sonu kritik Heavy + M1 kombo")
@@ -2596,7 +2679,6 @@ bindSlider(tCombat, "RetreatHealthPercent", "Retreat HP %", "Can bu yüzdede ike
 bindToggle(tCombat, "AutoSprint", "Auto Sprint (Tek Seferlik)", "Hareket başlayınca tek sefer Sprint açar; her döngüde tıklayıp durdurmaz", function(v)
 	if not v then setSprintState(false) end
 end)
-bindToggle(tCombat, "AutoFaceTarget", "Soft Aim (Hedefe Hizala)", "Yakın saldırı ve skill sırasında karakteri hedefe yumuşakça çevirir")
 bindToggle(tCombat, "AutoParry", "Auto Parry (Kılıçlı Saldırıda)", "Sadece elinde kılıç varken ve kılıçlı düşman saldırırken parry atar", function()
 	refreshTouchButtons()
 	if not Config.AutoParry and not Config.AutoBlock and not Config.SmartCombat then releaseBlock() end
@@ -2855,6 +2937,12 @@ if Config.LagOptimization and not LagOpt.Active then
 		notifyUser("Auto Lag Optimizer", "FPS Boost otomatik başlatıldı!", 2.5, "zap")
 	end
 end
+
+-- İNSAN GİBİ YUMUŞAK HEDEF + SHIFTLOCK KAMERA DÖNGÜSÜ
+addConn(RunService.RenderStepped:Connect(function(dt)
+	if not State.Running then return end
+	pcall(stepHumanAimAndCamera, dt)
+end))
 
 local fpsFrames, fpsLast = 0, os.clock()
 addConn(RunService.Heartbeat:Connect(function(dt)
