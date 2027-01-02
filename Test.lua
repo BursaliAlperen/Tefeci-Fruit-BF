@@ -1,4 +1,4 @@
--- TEFECİ HUB • SHOGUNS REİGN (WindUI AAA • Zero-Lag UI • Auto-Combat Lock • Crowd Zig-Zag AI • Silent Parry)
+-- TEFECİ HUB • SHOGUNS REİGN (WindUI AAA • Precision Parry/Block • Smart Dash+Jump • Subtle Cam • Auto LagOpt)
 local ContentProvider = game:GetService("ContentProvider")
 local CoreGui = game:GetService("CoreGui")
 local GuiService = game:GetService("GuiService")
@@ -108,7 +108,7 @@ end
 local TargetConfig = {
 	Window = {
 		Title = "TEFECİ HUB • SHOGUNS REİGN",
-		Author = "Tefeci Hub • Auto-Combat AI",
+		Author = "Tefeci Hub • Precision AI",
 		Folder = "TefeciHub_SR",
 		SweepIntervalSeconds = 300,
 	},
@@ -118,24 +118,25 @@ local TargetConfig = {
 		DefaultProfile = "AutoSave",
 	},
 	Defaults = {
-		DetectionRange = 28,
-		MeleeRange = 12.5,
-		BlockHoldDuration = 0.45,
-		ParryLeadMs = 170,
-		ParryCooldown = 0.14,
-		DashCooldown = 0.90,
+		DetectionRange = 26,
+		MeleeRange = 11.5,
+		BlockHoldDuration = 0.42,
+		ParryLeadMs = 175,
+		ParryCooldown = 0.12,
+		DashCooldown = 1.05,
+		JumpCooldown = 1.25,
 		MinCombatEnergyPct = 25,
 		CriticalPostureRatio = 0.78,
 		RetreatHealthPercent = 30,
-		AimSmoothness = 7,
-		SkillInterval = 2.0,
+		AimSmoothness = 6,
+		SkillInterval = 2.2,
 		FishSellLimit = 5,
 		EnergyResetPercent = 15,
 		SkillMode = "Cycle All",
 		ParryMode = "Instant",
 		TargetPriority = "SmartCrowd",
 		TargetMode = "NPC",
-		FacingDotThreshold = 0.15,
+		FacingDotThreshold = 0.22,
 		Theme = "Dark",
 		MobileSafeMode = (UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled),
 		Keys = { Parry = "F", Heavy = "R", Dash = "Q" },
@@ -192,6 +193,7 @@ local TargetConfig = {
 		NonWeaponWords = { "fishing", "rod", "fish", "rice", "onigiri", "tea", "potion", "bandage", "scroll", "lantern", "coin", "ryo" },
 		NonCombatAnimWords = { "idle", "walk", "run", "jump", "fall", "climb", "swim", "sit", "equip", "unequip", "block", "guard", "parry", "stun", "death", "die" },
 		BanditWords = { "bandit", "haydut", "raider", "outlaw", "thug", "rogue", "ronin", "brigand" },
+		CivilianWords = { "takeshi", "merchant", "shop", "vendor", "fisher", "townsfolk", "citizen", "villager", "guard_npc", "quest", "trainer", "blacksmith", "doctor" },
 		NonSkillRowWords = { "block", "parry", "heavy", "dash", "light", "attack", "sprint", "run", "jump", "crouch", "interact", "shiftlock" },
 		NormalSkillWords = { "heal", "buff", "sense", "aura", "dash", "step", "jump", "fish", "craft", "mount", "meditate", "walk", "run", "blink", "travel", "shop" },
 	},
@@ -202,20 +204,23 @@ local function buildDefaultConfig()
 		MobileSafeMode = TargetConfig.Defaults.MobileSafeMode,
 		AutoSprint = false,
 		SmartCombat = true,
-		CrowdZigZag = true,
+		OnlyBanditOrArmed = true,
+		LegitStealthMode = true,
 		SilentBlock = true,
 		AutoFaceTarget = true,
+		OccasionalCamAssist = true,
 		AimSmoothness = TargetConfig.Defaults.AimSmoothness,
 		AutoRetreat = true,
+		AutoSmartJump = true,
 		RetreatHealthPercent = TargetConfig.Defaults.RetreatHealthPercent,
-		AutoBlock = false,
-		AutoParry = false,
+		AutoBlock = true,
+		AutoParry = true,
 		ParryMode = TargetConfig.Defaults.ParryMode,
 		ParryLeadMs = TargetConfig.Defaults.ParryLeadMs,
 		AutoHeavy = false,
 		AutoLight = true,
-		AutoEquipWeapon = true,
-		AutoSmartDash = false,
+		AutoEquipWeapon = false,
+		AutoSmartDash = true,
 		DashOnAttack = false,
 		DashCooldown = TargetConfig.Defaults.DashCooldown,
 		AutoSkill = false,
@@ -284,15 +289,16 @@ local State = {
 	LastHeavy = 0,
 	LastLight = 0,
 	LastDash = 0,
+	LastJump = 0,
 	LastSkill = 0,
 	LastRetreat = 0,
 	RetreatUntil = 0,
 	CounterUntil = 0,
 	ComboCount = 0,
 	NextLightAt = 0,
-	ZigZagSide = 1,
-	LastZigZagFlip = 0,
 	NearbyEnemyCount = 0,
+	LastCamNudge = 0,
+	CamNudgeUntil = 0,
 	SkillIdx = 1,
 	LastRoleTry = 0,
 	PingMs = 0,
@@ -305,7 +311,6 @@ local State = {
 	AIMode = "STANDBY",
 	ActiveAimTarget = nil,
 	ActiveAimRoot = nil,
-	AimJitterPhase = 0,
 	Status = "STANDBY",
 	TouchBtns = { Block = nil, Heavy = nil, Dash = nil, Sprint = nil },
 	ActiveCombatIds = {},
@@ -667,7 +672,7 @@ local function applyDeepLagOptimization(enabled)
 end
 
 -- ============================================================================
--- AUTO-COMBAT LOCK + HUMAN SHIFTLOCK AIM + CROWD ZIG-ZAG AI
+-- PRECISION PARRY/BLOCK + SMART DASH & JUMP + OCCASIONAL SUBTLE CAMERA
 -- ============================================================================
 local function invokeSig(sig)
 	if not sig then return false end
@@ -808,7 +813,68 @@ local function hasCharacterWeapon(char)
 			return ch
 		end
 	end
+	for i = 1, #children do
+		local ch = children[i]
+		if (ch:IsA("Model") or ch:IsA("Accessory")) and not hasAny(ch.Name, TargetConfig.CombatData.NonWeaponWords) then
+			local lower = string.lower(ch.Name)
+			if string.find(lower, "sword", 1, true) or string.find(lower, "katana", 1, true)
+				or string.find(lower, "blade", 1, true) or string.find(lower, "spear", 1, true)
+				or string.find(lower, "weapon", 1, true) or string.find(lower, "club", 1, true) then
+				return ch
+			end
+		end
+	end
 	return nil
+end
+
+local function isBanditModel(model)
+	if not model or not model:IsA("Model") then return false end
+	local refs = State.NPCRefs[model]
+	local hum = (refs and refs.Hum) or model:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return false end
+	local cached = State.BanditCache[model]
+	if cached ~= nil then return cached end
+	if hasAny(model.Name, TargetConfig.CombatData.CivilianWords) or hasAny(hum.DisplayName, TargetConfig.CombatData.CivilianWords) then
+		State.BanditCache[model] = false
+		return false
+	end
+	local res = model:GetAttribute("IsBandit") == true
+		or model:GetAttribute("NPCType") == "Bandit"
+		or model:GetAttribute("Hostile") == true
+		or hasAny(model.Name, TargetConfig.CombatData.BanditWords)
+		or hasAny(hum.DisplayName, TargetConfig.CombatData.BanditWords)
+	State.BanditCache[model] = res
+	return res
+end
+
+local function isValidCombatTarget(char)
+	if not char or char == LP.Character or not char.Parent then return false end
+	local isPlr = Players:GetPlayerFromCharacter(char) ~= nil
+	local mode = Config.TargetMode
+	if mode == "Player" and not isPlr then return false end
+	if mode == "NPC" and isPlr then return false end
+
+	if isPlr then
+		if Config.OnlyBanditOrArmed and not hasCharacterWeapon(char) then
+			return false
+		end
+		return true
+	end
+
+	local refs = State.NPCRefs[char]
+	local hum = (refs and refs.Hum) or char:FindFirstChildOfClass("Humanoid")
+	if hasAny(char.Name, TargetConfig.CombatData.CivilianWords) or (hum and hasAny(hum.DisplayName, TargetConfig.CombatData.CivilianWords)) then
+		return false
+	end
+
+	if Config.OnlyBanditOrArmed then
+		local bandit = isBanditModel(char)
+		local armed = hasCharacterWeapon(char) ~= nil
+		if not bandit and not armed then
+			return false
+		end
+	end
+	return true
 end
 
 local function getHeldWeapon(autoEquip)
@@ -883,22 +949,14 @@ local function stepSmartSprint()
 	end
 end
 
-local function isShiftLockActive(hum)
-	if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
-		return true
-	end
-	if hum and hum.AutoRotate == false then
-		return true
-	end
-	return false
-end
-
--- Savaşta değilken kamerayı kilitlemez; savaşta ShiftLock açıksa yatay açı ile akıcı takip eder
-local function stepHumanAimAndCamera(dt)
-	if not State.Running or not Config.AutoFaceTarget or not State.InCombat then return end
+-- Arada yumuşak kamera + gövde hizalama (kilitlenme/titreme yok)
+local function stepSubtleAimAndCam(dt)
+	if not State.Running or not State.InCombat then return end
+	if not Config.AutoFaceTarget and not Config.OccasionalCamAssist then return end
 	local enemyChar = State.ActiveAimTarget
 	local enemyRoot = State.ActiveAimRoot
 	if not enemyChar or not enemyChar.Parent or not enemyRoot or not enemyRoot.Parent then return end
+	if not isValidCombatTarget(enemyChar) then return end
 
 	local lc = LP.Character
 	if not lc or isSelfStunned(lc) then return end
@@ -906,48 +964,46 @@ local function stepHumanAimAndCamera(dt)
 	local hum = lc:FindFirstChildOfClass("Humanoid")
 	if not ownRoot or not hum or hum.Health <= 0 then return end
 
-	if UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then return end
-
 	local toEnemy = enemyRoot.Position - ownRoot.Position
 	local dist = toEnemy.Magnitude
-	if dist < 0.5 or dist > Config.DetectionRange then return end
+	if dist < 0.8 or dist > Config.DetectionRange then return end
 
-	State.AimJitterPhase += dt * 3.8
-	local vel = enemyRoot.AssemblyLinearVelocity
-	local predicted = enemyRoot.Position + Vector3.new(vel.X, 0, vel.Z) * 0.04
+	local shiftLock = (UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter) or (hum.AutoRotate == false)
+	local smooth = math.clamp(tonumber(Config.AimSmoothness) or 6, 2, 14)
+	local alpha = math.min(1 - math.exp(-smooth * math.clamp(dt, 0.001, 0.05)), 0.15)
 
-	local zigZagOffset = Vector3.zero
-	if Config.CrowdZigZag and State.NearbyEnemyCount >= 2 then
-		local flatDir = Vector3.new(toEnemy.X, 0, toEnemy.Z)
-		if flatDir.Magnitude > 0.1 then
-			local sideVec = Vector3.new(-flatDir.Z, 0, flatDir.X).Unit
-			zigZagOffset = sideVec * math.clamp(dist * 0.20, 1.0, 2.6) * State.ZigZagSide
+	-- 1) Arada yumuşak kamera düzeltmesi (sadece hedef görüş açısından > 22 derece kaydığında)
+	if Config.OccasionalCamAssist and not UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton2) then
+		local cam = Workspace.CurrentCamera
+		if cam then
+			local now = os.clock()
+			local camPos = cam.CFrame.Position
+			local flatDelta = Vector3.new(enemyRoot.Position.X - camPos.X, 0, enemyRoot.Position.Z - camPos.Z)
+			if flatDelta.Magnitude > 0.25 then
+				local desiredYaw = math.atan2(-flatDelta.X, -flatDelta.Z)
+				local pitch, curYaw, curRoll = cam.CFrame:ToEulerAnglesYXZ()
+				local diff = (desiredYaw - curYaw + math.pi) % (2 * math.pi) - math.pi
+				local absDiff = math.abs(diff)
+
+				if absDiff > 0.38 and (now - State.LastCamNudge) >= 0.85 then
+					State.LastCamNudge = now
+					State.CamNudgeUntil = now + 0.28
+				end
+
+				if now < State.CamNudgeUntil and absDiff > 0.06 then
+					local nextYaw = curYaw + diff * math.min(alpha * 0.85, 0.16)
+					cam.CFrame = CFrame.new(camPos) * CFrame.fromEulerAnglesYXZ(pitch, nextYaw, curRoll)
+				end
+			end
 		end
 	end
 
-	local aimTargetPos = predicted + zigZagOffset
-	local smooth = math.clamp(tonumber(Config.AimSmoothness) or 7, 2, 18)
-	local alpha = 1 - math.exp(-smooth * math.clamp(dt, 0.001, 0.05))
-	local cam = Workspace.CurrentCamera
-	local shiftLock = isShiftLockActive(hum)
-
-	if shiftLock and cam then
-		-- Kilitlenme/sıçrama yapmadan yalnızca yatay yaw açısını hedefe yumuşakça yaklaştır
-		local camPos = cam.CFrame.Position
-		local flatDelta = Vector3.new(aimTargetPos.X - camPos.X, 0, aimTargetPos.Z - camPos.Z)
-		if flatDelta.Magnitude > 0.2 then
-			local desiredYaw = math.atan2(-flatDelta.X, -flatDelta.Z)
-			local _, curYaw, curRoll = cam.CFrame:ToEulerAnglesYXZ()
-			local diff = (desiredYaw - curYaw + math.pi) % (2 * math.pi) - math.pi
-			local nextYaw = curYaw + diff * math.min(alpha * 0.75, 0.28)
-			local pitch = select(1, cam.CFrame:ToEulerAnglesYXZ())
-			cam.CFrame = CFrame.new(camPos) * CFrame.fromEulerAnglesYXZ(pitch, nextYaw, curRoll)
-		end
-	else
-		local flatTarget = Vector3.new(aimTargetPos.X, ownRoot.Position.Y, aimTargetPos.Z)
-		if (flatTarget - ownRoot.Position).Magnitude > 0.2 then
+	-- 2) ShiftLock kapalıyken hafif gövde hizalama
+	if Config.AutoFaceTarget and not shiftLock and dist <= (Config.MeleeRange + 2) then
+		local flatTarget = Vector3.new(enemyRoot.Position.X, ownRoot.Position.Y, enemyRoot.Position.Z)
+		if (flatTarget - ownRoot.Position).Magnitude > 0.25 then
 			local goalCF = CFrame.lookAt(ownRoot.Position, flatTarget)
-			ownRoot.CFrame = ownRoot.CFrame:Lerp(goalCF, math.min(alpha * 0.65, 0.25))
+			ownRoot.CFrame = ownRoot.CFrame:Lerp(goalCF, alpha)
 		end
 	end
 end
@@ -983,15 +1039,37 @@ local function isEnemyVulnerable(char)
 	return false
 end
 
+local function doSmartJump(reasonTag)
+	if not Config.AutoSmartJump or not State.Running then return false end
+	local now = os.clock()
+	if (now - State.LastJump) < TargetConfig.Defaults.JumpCooldown then return false end
+	local lc = LP.Character
+	local hum = lc and lc:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 or isSelfStunned(lc) then return false end
+	local st = hum:GetState()
+	if st == Enum.HumanoidStateType.Freefall or st == Enum.HumanoidStateType.Jumping then return false end
+
+	hum.Jump = true
+	if not isMobileMode() then
+		pressKeyCode(Enum.KeyCode.Space, 0.05)
+	end
+	State.LastJump = now
+	if reasonTag then State.Status = reasonTag end
+	return true
+end
+
 local function doBlock(dur, targetChar)
 	if not State.Running or isSelfStunned(LP.Character) then return false end
 	if not hasCharacterWeapon(LP.Character) then
 		releaseBlock()
 		return false
 	end
+	if targetChar and not isValidCombatTarget(targetChar) then
+		return false
+	end
 
 	setSprintState(false)
-	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.45, 0.22, 0.95)
+	local hold = math.clamp(tonumber(dur) or Config.BlockHoldDuration or 0.42, 0.22, 0.90)
 	local now = os.clock()
 	if State.Blocking then
 		if targetChar then State.BlockTarget = targetChar end
@@ -1035,9 +1113,11 @@ end
 
 local function doParry(targetChar, holdOverride)
 	local now = os.clock()
-	if now - State.LastParry < TargetConfig.Defaults.ParryCooldown then return false end
+	local cd = Config.LegitStealthMode and 0.16 or TargetConfig.Defaults.ParryCooldown
+	if now - State.LastParry < cd then return false end
 	if isSelfStunned(LP.Character) then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
+	if targetChar and not isValidCombatTarget(targetChar) then return false end
 	if targetChar and State.ParriedUntil[targetChar] and now < State.ParriedUntil[targetChar] then return false end
 
 	if State.Blocking and not Config.SilentBlock then
@@ -1046,13 +1126,13 @@ local function doParry(targetChar, holdOverride)
 		if not State.Running then return false end
 	end
 
-	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.32, 0.20, 0.55)
+	local hold = math.clamp(tonumber(holdOverride) or Config.BlockHoldDuration or 0.34, 0.22, 0.55)
 	if doBlock(hold, targetChar) then
 		State.LastParry = os.clock()
-		State.CounterUntil = State.LastParry + 0.70
+		State.CounterUntil = State.LastParry + 0.65
 		State.ComboCount = 0
 		if targetChar then
-			State.ParriedUntil[targetChar] = State.LastParry + 0.22
+			State.ParriedUntil[targetChar] = State.LastParry + 0.20
 			local prof = getEnemyProfile(targetChar)
 			if prof then prof.ParriedByUs += 1 end
 		end
@@ -1062,17 +1142,18 @@ local function doParry(targetChar, holdOverride)
 	return false
 end
 
-local function flipZigZag(now)
-	if (now - State.LastZigZagFlip) >= 0.42 then
-		State.ZigZagSide = -State.ZigZagSide
-		State.LastZigZagFlip = now
-	end
-end
-
 local function doSmartDash(isManual, reasonTag, isEvade)
 	local now = os.clock()
-	local cd = math.clamp(tonumber(Config.DashCooldown) or 0.90, 0.35, 3.0)
-	if not State.Running or (now - State.LastDash) < cd then return false end
+	local cd = math.clamp(tonumber(Config.DashCooldown) or 1.05, 0.40, 3.0)
+	if not State.Running then return false end
+
+	if not isManual and (now - State.LastDash) < cd then
+		-- Dash cooldown'daysa ve acil kaçış gerekiyorsa Smart Jump ile destekle
+		if isEvade and Config.AutoSmartJump then
+			return doSmartJump("EVADE JUMP")
+		end
+		return false
+	end
 
 	if not isManual then
 		if isSelfStunned(LP.Character) then return false end
@@ -1085,7 +1166,6 @@ local function doSmartDash(isManual, reasonTag, isEvade)
 	end
 
 	releaseBlock()
-	flipZigZag(now)
 	if not State.TouchBtns.Dash then refreshTouchButtons() end
 	local sent = false
 	if CombatRemote and pcall(function() CombatRemote:FireServer("Dash") end) then sent = true end
@@ -1100,6 +1180,12 @@ local function doSmartDash(isManual, reasonTag, isEvade)
 	if sent then
 		State.LastDash = now
 		State.Status = reasonTag or "DASH"
+		-- Kalabalıkta veya kaçış dash'inde kısa hop/jump ile takip eden vuruşlardan sıyrıl
+		if isEvade and Config.AutoSmartJump and State.NearbyEnemyCount >= 2 then
+			task.delay(0.06, function()
+				if State.Running then doSmartJump("DASH+JUMP") end
+			end)
+		end
 	end
 	return sent
 end
@@ -1107,8 +1193,8 @@ end
 local function performDashRetreat(reasonTag)
 	if not Config.AutoRetreat then return false end
 	local now = os.clock()
-	if (now - State.LastRetreat) < 0.95 then return false end
-	local ok = doSmartDash(false, reasonTag or "ZIGZAG DASH", true)
+	if (now - State.LastRetreat) < 1.15 then return false end
+	local ok = doSmartDash(false, reasonTag or "DASH EVADE", true)
 	if ok then
 		State.LastRetreat = now
 		State.RetreatUntil = now + 0.42
@@ -1118,7 +1204,7 @@ end
 
 local function doHeavy()
 	local now = os.clock()
-	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastHeavy) < 0.55 then return false end
+	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or (now - State.LastHeavy) < 0.62 then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
 	if not State.TouchBtns.Heavy then refreshTouchButtons() end
 	local sent = false
@@ -1134,7 +1220,6 @@ local function doHeavy()
 	if sent then
 		State.LastHeavy = now
 		State.ComboCount = 0
-		flipZigZag(now)
 		State.Status = "CRIT/HEAVY"
 	end
 	return sent
@@ -1142,14 +1227,14 @@ end
 
 local function doLight()
 	local now = os.clock()
-	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or now < State.NextLightAt or (now - State.LastLight) < 0.21 then return false end
+	if not State.Running or State.Blocking or isSelfStunned(LP.Character) or now < State.NextLightAt or (now - State.LastLight) < 0.24 then return false end
 	if not hasCharacterWeapon(LP.Character) then return false end
 	local sent = false
 	if CombatRemote and pcall(function() CombatRemote:FireServer("Light") end) then sent = true end
 	if not isMobileMode() then
 		pcall(function()
 			VIM:SendMouseButtonEvent(0, 0, 0, true, game, 1)
-			task.delay(0.035, function()
+			task.delay(0.04, function()
 				if State.Running then pcall(function() VIM:SendMouseButtonEvent(0, 0, 0, false, game, 1) end) end
 			end)
 		end)
@@ -1158,12 +1243,9 @@ local function doLight()
 	if sent then
 		State.LastLight = now
 		State.ComboCount += 1
-		if State.NearbyEnemyCount >= 2 and State.ComboCount % 2 == 0 then
-			flipZigZag(now)
-		end
-		local rhythmJitter = (State.ComboCount % 2 == 0) and 0.04 or 0.01
-		State.NextLightAt = now + 0.21 + rhythmJitter
-		State.Status = "AI M1 x" .. State.ComboCount
+		local humanDelay = Config.LegitStealthMode and (0.24 + ((State.ComboCount * 37) % 8) * 0.01) or 0.21
+		State.NextLightAt = now + humanDelay
+		State.Status = "M1 x" .. State.ComboCount
 	end
 	return sent
 end
@@ -1180,19 +1262,10 @@ local function isAlive(c)
 	return h ~= nil and h.Health > 0
 end
 
-local function isTargetAllowed(char)
-	if not char or char == LP.Character then return false end
-	local isPlr = Players:GetPlayerFromCharacter(char) ~= nil
-	local mode = Config.TargetMode
-	if mode == "Player" then return isPlr end
-	if mode == "Both" then return true end
-	return not isPlr
-end
-
 local function getGuardRange()
-	local melee = tonumber(Config.MeleeRange) or 12.5
-	local det = tonumber(Config.DetectionRange) or 28
-	return math.min(det, melee + 4.5)
+	local melee = tonumber(Config.MeleeRange) or 11.5
+	local det = tonumber(Config.DetectionRange) or 26
+	return math.min(det, melee + 4.0)
 end
 
 local function isWithinRangeFast(ownPos, enemyPos, range)
@@ -1205,7 +1278,7 @@ end
 
 local function isEnemyFacingMe(ownRoot, enemyRoot, dist)
 	if not Config.FacingFilter or not ownRoot or not enemyRoot then return true end
-	if dist and dist <= ((tonumber(Config.MeleeRange) or 12.5) + 2.5) then
+	if dist and dist <= ((tonumber(Config.MeleeRange) or 11.5) + 2.0) then
 		return true
 	end
 	local toMe = ownRoot.Position - enemyRoot.Position
@@ -1250,7 +1323,7 @@ end
 
 local function engageGuardForEnemy(eChar, hitSec)
 	if not State.Running or not eChar or not eChar.Parent or not isAlive(eChar) then return false end
-	if not isTargetAllowed(eChar) then return false end
+	if not isValidCombatTarget(eChar) then return false end
 	if isSelfStunned(LP.Character) then return false end
 
 	if not hasCharacterWeapon(LP.Character) then
@@ -1266,7 +1339,7 @@ local function engageGuardForEnemy(eChar, hitSec)
 
 	if not inGuardRange then
 		if State.BlockTarget == eChar then releaseBlock(eChar) end
-		local chaseMin = (tonumber(Config.MeleeRange) or 12.5) + 4
+		local chaseMin = (tonumber(Config.MeleeRange) or 11.5) + 4
 		if dist >= chaseMin and dist <= Config.DetectionRange and (Config.AutoSmartDash or Config.DashOnAttack) then
 			return doSmartDash(false, "DASH GAP", false)
 		end
@@ -1295,10 +1368,10 @@ local function engageGuardForEnemy(eChar, hitSec)
 		return doSmartDash(false, "DASH DODGE", true)
 	end
 
-	State.AIMode = State.NearbyEnemyCount >= 2 and "CROWD-DEFEND" or "DEFEND"
-	local hold = math.clamp((tonumber(hitSec) or 0.26) * 0.95 + 0.22, 0.28, 0.75)
+	State.AIMode = "DEFEND"
+	local hold = math.clamp((tonumber(hitSec) or 0.26) * 0.95 + 0.22, 0.28, 0.72)
 	if Config.AutoParry or Config.SmartCombat then
-		local okP = doParry(eChar, math.min(hold, 0.48))
+		local okP = doParry(eChar, math.min(hold, 0.46))
 		if okP then return true end
 	end
 	if Config.AutoBlock or Config.SmartCombat then
@@ -1313,22 +1386,24 @@ end
 local function computeImpactDelay(trk, hitSec, isParry, enemyChar)
 	local speed = math.max(math.abs(trk.Speed or 1), 0.25)
 	local timePos = math.max(tonumber(trk.TimePosition) or 0, 0)
-	local leadMs = tonumber(Config.ParryLeadMs) or 170
+	local leadMs = tonumber(Config.ParryLeadMs) or 175
 	local pingLead = getPingLead()
 	local lagBoost = State.PingMs >= 160 and 0.08 or 0.03
+	-- %100 hassas parry/blok için çok düşük doğal tepki payı (0.015s)
+	local humanReaction = Config.LegitStealthMode and 0.015 or 0
 	local prof = getEnemyProfile(enemyChar)
-	local feintAdapt = (prof and prof.FeintCount >= 2) and -0.04 or 0
+	local feintAdapt = (prof and prof.FeintCount >= 2) and -0.03 or 0
 	local leadSec = isParry
-		and (Config.ParryMode == "Timed" and math.clamp(leadMs / 1000, 0.08, 0.35) or 0.08)
-		or 0.08
+		and (Config.ParryMode == "Timed" and math.clamp(leadMs / 1000, 0.08, 0.35) or 0.11)
+		or 0.10
 	local impactAt = math.max(hitSec - leadSec, 0)
-	local remaining = (impactAt - timePos) / speed - pingLead - lagBoost - feintAdapt
+	local remaining = (impactAt - timePos) / speed - pingLead - lagBoost - feintAdapt + humanReaction
 	return math.max(remaining, 0)
 end
 
 local function scheduleEnemy(eChar, trk)
 	if not State.Running or not trk or not trk.Animation or not eChar or not eChar.Parent then return end
-	if not isTargetAllowed(eChar) then return end
+	if not isValidCombatTarget(eChar) then return end
 	if not hasCharacterWeapon(LP.Character) then return end
 
 	local id = extId(trk.Animation.AnimationId)
@@ -1356,7 +1431,7 @@ local function scheduleEnemy(eChar, trk)
 
 	local guardRange = getGuardRange()
 	if dist > guardRange then
-		local chaseMin = (tonumber(Config.MeleeRange) or 12.5) + 4
+		local chaseMin = (tonumber(Config.MeleeRange) or 11.5) + 4
 		if dist >= chaseMin and (Config.DashOnAttack or Config.AutoSmartDash) then
 			doSmartDash(false, "DASH GAP", false)
 		end
@@ -1387,7 +1462,7 @@ local function scheduleEnemy(eChar, trk)
 
 	local schedUntil = State.ScheduledHits[trk]
 	if schedUntil and now < schedUntil then return end
-	State.ScheduledHits[trk] = now + math.max(hitSec * 0.75, 0.18)
+	State.ScheduledHits[trk] = now + math.max(hitSec * 0.75, 0.16)
 
 	if not trk:GetAttribute("_TefeciStopHooked") then
 		trk:SetAttribute("_TefeciStopHooked", true)
@@ -1404,12 +1479,12 @@ local function scheduleEnemy(eChar, trk)
 	local isParry = (Config.AutoParry or Config.SmartCombat) == true
 	local delaySec = computeImpactDelay(trk, hitSec, isParry, eChar)
 
-	if delaySec <= 0.04 then
+	if delaySec <= 0.035 then
 		engageGuardForEnemy(eChar, hitSec)
 	else
 		task.delay(delaySec, function()
 			if not State.Running or not trk.IsPlaying or not eChar.Parent or not isAlive(eChar) then return end
-			if not isTargetAllowed(eChar) then return end
+			if not isValidCombatTarget(eChar) then return end
 			if not hasCharacterWeapon(LP.Character) then return end
 			local curLr, curEr = getRoot(LP.Character), getRoot(eChar)
 			if not curLr or not curEr then return end
@@ -1449,6 +1524,11 @@ local function attachEnemy(c)
 	end
 	if not State.HookChars[c] then
 		State.HookChars[c] = true
+		addConn(c.ChildAdded:Connect(function(ch)
+			if State.Running and (ch:IsA("Tool") or ch:IsA("Model")) then
+				State.BanditCache[c] = nil
+			end
+		end))
 		addConn(c.AncestryChanged:Connect(function(_, parent)
 			if not parent then
 				State.NPCSet[c] = nil
@@ -1479,14 +1559,14 @@ local function attachEnemy(c)
 		end))
 		local function onAttackAttr()
 			if not State.Running or not (Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack) then return end
-			if not hasCharacterWeapon(LP.Character) then return end
+			if not hasCharacterWeapon(LP.Character) or not isValidCombatTarget(c) then return end
 			if c:GetAttribute(TargetConfig.Attributes.Attacking) == true or c:GetAttribute(TargetConfig.Attributes.IsAttacking) == true then
 				local lr, er = getRoot(LP.Character), getRoot(c)
 				if not lr or not er then return end
 				local inDet, dist = isWithinRangeFast(lr.Position, er.Position, Config.DetectionRange)
 				if not inDet then return end
 				if dist > getGuardRange() then
-					local chaseMin = (tonumber(Config.MeleeRange) or 12.5) + 4
+					local chaseMin = (tonumber(Config.MeleeRange) or 11.5) + 4
 					if dist >= chaseMin and (Config.AutoSmartDash or Config.DashOnAttack) then
 						doSmartDash(false, "DASH GAP", false)
 					end
@@ -1866,19 +1946,6 @@ end
 -- ============================================================================
 -- SLIM BANDIT ESP
 -- ============================================================================
-local function isBanditModel(model)
-	if not model or not model:IsA("Model") then return false end
-	local refs = State.NPCRefs[model]
-	local hum = (refs and refs.Hum) or model:FindFirstChildOfClass("Humanoid")
-	if not hum or hum.Health <= 0 then return false end
-	local cached = State.BanditCache[model]
-	if cached ~= nil then return cached end
-	local res = model:GetAttribute("IsBandit") == true or model:GetAttribute("NPCType") == "Bandit"
-		or hasAny(model.Name, TargetConfig.CombatData.BanditWords) or hasAny(hum.DisplayName, TargetConfig.CombatData.BanditWords)
-	State.BanditCache[model] = res
-	return res
-end
-
 local function removeBanditMarker(model)
 	local gui = State.ESPObjects[model]
 	if gui then pcall(function() gui:Destroy() end) end
@@ -2228,7 +2295,7 @@ local function runFishingLoop()
 end
 
 -- ============================================================================
--- SWEEP & AUTO-COMBAT STEP (Savaşta Mı Oto Algıla + NPC Silah Bağımsızlığı)
+-- SWEEP & PRECISION COMBAT STEP
 -- ============================================================================
 local function runFiveMinuteSweep(reason)
 	if not State.Running then return end
@@ -2313,11 +2380,10 @@ local function stepCombat()
 	local anyThreatActive = false
 	local nearbyCount = 0
 	local wantGuard = Config.SmartCombat or Config.AutoBlock or Config.AutoParry or Config.AutoSmartDash or Config.DashOnAttack
-	local highPingFallback = State.PingMs > 180 and wantGuard
 
 	for i = 1, #State.NPCs do
 		local c = State.NPCs[i]
-		if c and c.Parent and c ~= lc and isTargetAllowed(c) and isAlive(c) then
+		if c and c.Parent and c ~= lc and isValidCombatTarget(c) and isAlive(c) then
 			local er = getRoot(c)
 			if er then
 				local inRange, d = isWithinRangeFast(ownPos, er.Position, detRange)
@@ -2325,7 +2391,8 @@ local function stepCombat()
 					nearbyCount += 1
 					local refs = State.NPCRefs[c]
 					local hum = refs and refs.Hum
-					if highPingFallback and hum and d <= guardRange then
+					-- Aktif saldırı animasyonlarını her zaman yakala (yüksek hassasiyetli parry/blok)
+					if wantGuard and hum and d <= guardRange then
 						for _, trk in ipairs(hum:GetPlayingAnimationTracks()) do
 							if trk.IsPlaying and trk.Animation then
 								local aid = extId(trk.Animation.AnimationId)
@@ -2401,15 +2468,12 @@ local function stepCombat()
 	end
 
 	State.NearbyEnemyCount = nearbyCount
-	if Config.CrowdZigZag and nearbyCount >= 2 and (now - State.LastZigZagFlip) >= 0.75 then
-		flipZigZag(now)
-	end
 
 	if State.Blocking and State.BlockTarget then
 		local bt = State.BlockTarget
 		local bRoot = getRoot(bt)
 		local bInGuardRange = bRoot and isWithinRangeFast(ownPos, bRoot.Position, guardRange) or false
-		if not bt.Parent or not isAlive(bt) or not bInGuardRange
+		if not bt.Parent or not isAlive(bt) or not bInGuardRange or not isValidCombatTarget(bt)
 			or (not isEnemyAttackingState(bt) and now >= State.BlkUntil)
 			or not (Config.SmartCombat or Config.AutoBlock or Config.AutoParry) then
 			releaseBlock(bt)
@@ -2420,7 +2484,6 @@ local function stepCombat()
 	local enemyBlocking = false
 	local inCounter = now < State.CounterUntil
 
-	-- Savaşta mısın otomatik algılama: yakında hedef varsa veya tehdit/counter aktifse True
 	State.InCombat = (bestC ~= nil) or anyThreatActive or inCounter or State.Blocking
 
 	if bestC and bestRoot then
@@ -2453,24 +2516,28 @@ local function stepCombat()
 					State.AIMode = targetLowHp and "FINISHER" or ((enemyBlocking or turtleEnemy) and "GUARD-BREAK" or "PUNISH")
 					if doHeavy() then
 						if Config.AutoRetreat and Config.SmartCombat and not lowHp and not targetLowHp and nearbyCount >= 3 then
-							performDashRetreat("CROWD ZIGZAG")
+							performDashRetreat("CROWD EVADE")
 						end
 					elseif Config.AutoLight then
-						State.AIMode = nearbyCount >= 2 and "CROWD-ZIGZAG" or "PRESSURE"
+						State.AIMode = nearbyCount >= 2 and "CROWD" or "PRESSURE"
 						doLight()
 					end
 				elseif Config.AutoLight then
-					State.AIMode = targetLowHp and "FINISHER" or (nearbyCount >= 2 and "CROWD-ZIGZAG" or "PRESSURE")
+					State.AIMode = targetLowHp and "FINISHER" or (nearbyCount >= 2 and "CROWD" or "PRESSURE")
 					doLight()
-					if nearbyCount >= 3 and State.ComboCount >= 2 and not targetLowHp and Config.AutoRetreat then
-						performDashRetreat("ATTRITION ZIGZAG")
+					if nearbyCount >= 3 and State.ComboCount >= 2 and not targetLowHp then
+						if Config.AutoRetreat then
+							performDashRetreat("ATTRITION DASH")
+						elseif Config.AutoSmartJump then
+							doSmartJump("CROWD JUMP")
+						end
 					end
 				end
 			end
 		elseif bestD > meleeRange then
 			State.ComboCount = 0
 			if not State.Blocking then
-				State.AIMode = nearbyCount >= 2 and "ZIGZAG-IN" or "APPROACH"
+				State.AIMode = "APPROACH"
 			end
 		end
 	else
@@ -2785,28 +2852,31 @@ local function bindDropdown(tab, key, title, values, cb)
 end
 
 -- COMBAT TAB
-bindToggle(tCombat, "SmartCombat", "Auto-Combat AI (Yıprat + Bitir)", "Savaşta olmayı oto algılar; çoklu NPC'de canı az olanı bitirir")
-bindToggle(tCombat, "CrowdZigZag", "Crowd Zig-Zag Maneuver", "Çevrende 2-4 düşman varken sağ-sol çapraz açıyla kuşatmayı kırar")
+bindToggle(tCombat, "OnlyBanditOrArmed", "Only Bandit / Armed Targets", "Sivil NPC'leri ve silahsız hedefleri kesinlikle es geçer")
+bindToggle(tCombat, "LegitStealthMode", "Legit Stealth Mode", "Doğal vuruş ritmiyle belli etmeden hassas savunma yapar")
+bindToggle(tCombat, "SmartCombat", "Auto-Combat AI (Yıprat + Bitir)", "Savaşta olmayı oto algılar; çoklu düşmanda canı az olanı bitirir")
 bindDropdown(tCombat, "TargetPriority", "Target Priority", TargetConfig.TargetPriorities)
-bindToggle(tCombat, "AutoFaceTarget", "Smart Aim + ShiftLock Cam", "Sadece savaşta aktif; ShiftLock açıksa kamerayı kitlemeden yumuşak çevirir")
-bindSlider(tCombat, "AimSmoothness", "Human Aim Smoothness", "Düşük = daha doğal insan dönüşü, Yüksek = hızlı tepki", 2, 18, 1)
-bindToggle(tCombat, "AutoLight", "Auto M1 (İnsan Ritimli Kombo)", "Yakındaki NPC'lere doğal vuruş ritmiyle M1 kombo zinciri uygular")
+bindToggle(tCombat, "OccasionalCamAssist", "Subtle Occasional Camera", "Hedef görüş açısından kayınca arada hafifçe kadraja alır (kilitlemez)")
+bindToggle(tCombat, "AutoFaceTarget", "Subtle Body Align", "ShiftLock kapalıyken savaşta karakter gövdesini yumuşak hizalar")
+bindSlider(tCombat, "AimSmoothness", "Turn Smoothness", "Düşük = daha yumuşak ve doğal dönüş", 2, 14, 1)
+bindToggle(tCombat, "AutoSmartJump", "Smart Jump (Zıplama Desteği)", "Kalabalıkta, kaçışta veya dash cooldown'dayken akıllı zıplar")
+bindToggle(tCombat, "AutoLight", "Auto M1 (İnsan Ritimli Kombo)", "Bandit/silahlı hedeflere doğal vuruş ritmiyle M1 kombo zinciri uygular")
 bindToggle(tCombat, "AutoHeavy", "Auto Heavy (Kritik / Guard Break)", "Counter penceresinde veya blok kıran durumda ağır saldırı atar", refreshTouchButtons)
 bindToggle(tCombat, "SilentBlock", "Silent Block (Butonsuz)", "Tuş/buton basmadan CombatRemote üzerinden sessiz blok yapar", function()
 	if not Config.SilentBlock then releaseBlock() end
 end)
-bindToggle(tCombat, "AutoRetreat", "Dash Retreat (Zig-Zag Kaçış)", "Kalabalıkta yıpratma sonrası, düşük canda veya guard kırılınca Dash atar")
+bindToggle(tCombat, "AutoRetreat", "Dash Retreat (Akıllı Kaçış)", "Kalabalıkta yıpratma sonrası, düşük canda veya guard kırılınca Dash+Jump atar")
 bindSlider(tCombat, "RetreatHealthPercent", "Retreat HP %", "Can bu yüzdede iken Dash kaçışı devreye girer", 10, 65, 5)
 bindToggle(tCombat, "AutoSprint", "Auto Sprint (Tek Seferlik)", "Hareket başlayınca tek sefer Sprint açar; her döngüde tıklayıp durdurmaz", function(v)
 	if not v then setSprintState(false) end
 end)
-bindToggle(tCombat, "AutoParry", "Auto Parry (NPC Saldırısında)", "Yakın NPC saldırısında parry atar", function()
+bindToggle(tCombat, "AutoParry", "Auto Parry (Hassas)", "Bandit veya silahlı düşman saldırırken anında parry atar", function()
 	refreshTouchButtons()
 	if not Config.AutoParry and not Config.AutoBlock and not Config.SmartCombat then releaseBlock() end
 end)
 bindDropdown(tCombat, "ParryMode", "Parry Timing Mode", TargetConfig.ParryModes)
 bindSlider(tCombat, "ParryLeadMs", "Timed Parry Lead (ms)", "Timed modunda vuruştan önce blok/parry payı", 80, 350, 10)
-bindToggle(tCombat, "AutoBlock", "Auto Block (Akıllı Blok)", "Yakın NPC saldırısında blok tutar", function()
+bindToggle(tCombat, "AutoBlock", "Auto Block (Hassas)", "Bandit veya silahlı düşman saldırısında blok tutar", function()
 	refreshTouchButtons()
 	if not Config.AutoBlock and not Config.AutoParry and not Config.SmartCombat then releaseBlock() end
 end)
@@ -2815,13 +2885,13 @@ bindToggle(tCombat, "FacingFilter", "Facing Dot Filter", "Sadece sana dönük sa
 bindToggle(tCombat, "AnimAutoLearn", "Anim ID Auto-Learner", "Yeni saldırı animasyonlarını Log ve Console'a yazar")
 bindToggle(tCombat, "AutoSmartDash", "Auto Smart Dash (Mesafe/Kaçış)", "Takip menzilinde enerji >= %25 ise mesafe kapatır; posture >= %78 veya Feint'te kaçar", refreshTouchButtons)
 bindToggle(tCombat, "DashOnAttack", "Dash Dodge (Saldırı/Feint Kaçış)", "Posture kritikse veya Feint gelirse kaçış Dash'i kullanır", refreshTouchButtons)
-bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.35, 3.0, 0.05)
+bindSlider(tCombat, "DashCooldown", "Dash Cooldown (s)", "Otomatik Dash bekleme süresi", 0.40, 3.0, 0.05)
 bindToggle(tCombat, "AutoEquipWeapon", "Auto Equip Weapon", "Silah elinde değilse otomatik kuşanır")
 bindToggle(tCombat, "AutoSkill", "Auto Skill (Akıllı Pencere)", "Elinde kılıç varken ve düşman açık verdiğinde combat skillerini kullanır", scanCombatButtonsAndSkills)
 bindToggle(tCombat, "MobileSafeMode", "Mobile Safe Mode", "PC tuş simülasyonunu kapatır", releaseBlock)
 bindSlider(tCombat, "DetectionRange", "Detection Range (studs)", "Düşman algılama ve takip Dash mesafesi", 8, 45, 0.5)
 bindSlider(tCombat, "MeleeRange", "Melee Range (studs)", "Yakın saldırı ve blok/parry mesafesi", 4, 18, 0.5)
-bindSlider(tCombat, "BlockHoldDuration", "Block Hold Duration (s)", "Blok tutma süresi", 0.25, 1.0, 0.05)
+bindSlider(tCombat, "BlockHoldDuration", "Block Hold Duration (s)", "Blok tutma süresi", 0.22, 1.0, 0.05)
 
 tCombat:Button({
 	Title = "Dash Now",
@@ -3060,7 +3130,7 @@ end
 
 addConn(RunService.RenderStepped:Connect(function(dt)
 	if not State.Running then return end
-	pcall(stepHumanAimAndCamera, dt)
+	pcall(stepSubtleAimAndCam, dt)
 end))
 
 local fpsFrames, fpsLast = 0, os.clock()
